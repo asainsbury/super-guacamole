@@ -327,6 +327,39 @@ Entry-point : /bin/sh -c 'echo 'Hello, World from Alpine on a Catalyst 9300X'; e
 - The container can't reach the switch's own SSH port (TCP 22), although ping and TCP 443 work.
 - Old packages (1.0–1.2) were deleted from the SSD. 1.3 and 1.4 are kept. `write memory` was run.
 
+### 14. git daemon removed; separate container and code tracks
+
+- **Rolled back:** git mode, meaning the container pulling from `git daemon` on the laptop.
+  - Stopped the daemon and removed git from the image.
+  - Removed `run-opts 2` (the git environment variables).
+  - Deleted the container's git checkout and the old scp-mode `endpoints.conf` from the share.
+  - Removed the `www` test folder with `rmdir`. It asks two questions (a name, then `[confirm]`), and `switch-cmd.sh` needs an answer for each.
+- **New model:**
+  - The image (container track, 2.0+) is a runtime with a **code loader**.
+  - Code and endpoints (code track, 1.0.0+) are a versioned bundle copied with `scp` to `iox_host_data_share/bundles/`, plus a `code.version` file naming the version to run.
+  - The loader checks the bundle's SHA-256, unpacks it, swaps it in, health-checks it, and rolls back if it fails.
+  - See [operations.md](operations.md).
+- **Image 2.0 failed on the switch:** `last_event=code 1.0.0 rejected: worker exited within 5s`.
+  - Running it by hand gave `/bin/sh: /config/releases/1.0.0/run.sh: Permission denied`.
+  - `mount` showed `/dev/sdb1 on /config type ext4 (rw,…,nosuid,nodev,noexec,…)`: **the share is noexec**.
+  - It passed locally because the local test share wasn't noexec.
+- **Image 2.1 fixes it:**
+  - The loader copies each release to `/opt/code/<ver>`, in the container's own filesystem, and runs it from there.
+  - The smoke test now uses a noexec `/config`.
+  - A bad mark now includes the image version, so 1.0.0 was retried automatically after the upgrade.
+- **Results on the switch:**
+  - image 2.0 → 2.1 upgrade resumed code 1.0.0
+  - `ship-code.sh` 1.0.1: 16 s end to end, live 14 s after `code.version` changed
+  - `code-ctl.sh rollback` to 1.0.0: 16 s; forward to 1.0.1: 14 s
+- **Tested locally on the same image:**
+  - a bundle with a bad checksum is rejected and the current code keeps running
+  - a bundle whose `run.sh` exits is rolled back to the previous version
+  - a killed worker is restarted
+  - a container restart resumes the code
+- Image builds failed with `DNS: transient error` after the laptop moved to another Wi-Fi network. `colima restart` fixed it.
+- The SSD now holds only image 2.1. Code bundles 1.0.0 and 1.0.1 are in `bundles/`. `write memory` was run.
+- Switch show commands, available features, the Docker version (19.03.13-ce) and CVEs are documented separately in [switch-capabilities.md](switch-capabilities.md).
+
 ## Lessons
 
 - Silence on the console doesn't mean the cable is broken: the switch may still be booting.

@@ -1,35 +1,46 @@
 # super-guacamole
 
-Container PoC on a Cisco Catalyst 9300X (C9300X-12Y, IOS-XE 17.12.04) using IOx app hosting. The container probes a list of endpoints (ping/tcp/http) and serves the results at `http://192.168.100.20:8000/status.txt`. Its endpoint list comes from git or the SSD and is reloaded without restarting.
+Container PoC on a Cisco Catalyst 9300X (C9300X-12Y, IOS-XE 17.12.04) using IOx app hosting. The container probes a list of endpoints (ping, tcp, http) and serves the results at `http://192.168.100.20:8000/status.txt`.
 
-**Start here:** [docs/operations.md](docs/operations.md) (runbook) · [docs/performance.md](docs/performance.md) (switch and container performance)
+It ships on **two tracks that move forward separately**:
+
+- **Container track:** the runtime image (Alpine, httpd, and a code loader). Shipped as an IOx package and upgraded rarely.
+- **Code track:** the probe scripts and the endpoint list. Shipped as a versioned bundle with `scp` to the SSD share. The loader in the running container checks it, swaps it in with no restart, and rolls it back if it fails.
+
+**Start here:** [docs/operations.md](docs/operations.md) (runbook) · [docs/performance.md](docs/performance.md) (performance) · [docs/switch-capabilities.md](docs/switch-capabilities.md) (show commands, features, CVEs)
+
+## Quick reference
+
+```sh
+export SWITCH_PASS='<admin password>'
+
+# code track: endpoints or probe logic changed
+echo 1.0.2 > code/VERSION && scripts/build-code.sh && scripts/ship-code.sh
+scripts/code-ctl.sh status | rollback
+
+# container track: runtime patch
+VERSION=2.2 scripts/build-image.sh && scripts/ship-image.sh
+scripts/app-ctl.sh status | stop | start | rollback 2.1
+```
 
 ## Layout
 
-| Path | What |
-|---|---|
-| `container/` | Image: Alpine 3.24.4 + busybox-extras + git; `start.sh`, `probe.sh` (endpoint prober), built-in default endpoints, `www/` |
-| `app-config/endpoints.conf` | Endpoint list the container probes (git mode) |
-| `scripts/build.sh` | Builds the image for linux/amd64, smoke-tests it, scans it with Trivy (fails on fixable vulnerabilities), exports `images/hello-alpine.tar` |
-| `images/` | Built `docker save` tar (latest version) plus SHA-256 and MD5 checksums |
-| `configs/base-config.txt` | Switch base config: management IP, SSH, SCP |
-| `configs/app-hosting-hello.cfg` | App-hosting config for `hello` (IP, mount, env), applied by `app-ctl.sh configure` |
-| `configs/c9300x-poc-running.txt` | Sanitised running config of the PoC switch with the container deployed |
-| `scripts/ship.sh` | Upload the image to the SSD, check its MD5, install or upgrade the app |
-| `scripts/app-ctl.sh` | Start, stop, status, reapply, configure, logs, probe, rollback, destroy |
-| `scripts/push-config.sh` | scp the endpoint list to the SSD share |
-| `scripts/serve-repo.sh` | Serve this repo over `git://` to the air-gapped lab |
-| `scripts/switch-cmd.sh`, `app-exec.sh`, `switch-scp.sh`, `switch-get.sh` | Run switch commands, run container commands, copy files to and from the switch |
-| `scripts/console-probe.sh` | Sends a line to the serial console and prints the reply |
-| `docs/console-access.md` | Log of console setup and tests |
-| `docs/deploy-guide.md` | First-time setup: SSD install, laptop connection, image upload, IOx deploy |
-| `docs/operations.md` | Runbook: ship, patch, start/stop, load new endpoints, change settings, logs, rollback, destroy |
-| `docs/performance.md` | Datasheet specs plus measured container, management and lifecycle performance |
+| Path | Track | What |
+|---|---|---|
+| `container/` | container | Image: Alpine 3.24.4 + busybox-extras; `start.sh`, `loader.sh` (code loader and supervisor), `www/` |
+| `scripts/build-image.sh`, `ship-image.sh`, `app-ctl.sh` | container | Build, smoke-test (noexec share) and scan; upload and install/upgrade; lifecycle control |
+| `images/` | container | Built `docker save` tar (latest version) plus SHA-256 and MD5 checksums |
+| `configs/app-hosting-hello.cfg` | container | App-hosting config (IP, share mount), applied by `app-ctl.sh configure` |
+| `code/` | code | Bundle source: `VERSION`, `run.sh`, `probe.sh`, `endpoints.conf` |
+| `scripts/build-code.sh`, `ship-code.sh`, `code-ctl.sh` | code | Check and package; upload and activate; status, activate, rollback, logs |
+| `bundles/` | code | Built code bundles `code-<ver>.tgz` + `.sha256` |
+| `scripts/switch-cmd.sh`, `app-exec.sh`, `switch-scp.sh`, `switch-get.sh` | both | Run switch commands, run container commands, copy files to and from the switch |
+| `configs/base-config.txt`, `configs/c9300x-poc-running.txt` | switch | Base config (management IP, SSH, SCP); sanitised running config |
+| `scripts/console-probe.sh` | switch | Send a line to the serial console and print the reply |
+| `docs/deploy-guide.md` | | First-time setup: SSD, laptop connection, licence, IOx |
+| `docs/operations.md` | | Runbook for both tracks |
+| `docs/performance.md` | | Datasheet specs plus measured performance |
+| `docs/switch-capabilities.md` | | IOx/IOSP show commands, available features, Docker version, CVEs |
+| `docs/console-access.md` | | Log of the lab bring-up |
 
-## Build
-
-```sh
-scripts/build.sh
-```
-
-Needs Docker with the buildx plugin (Colima works on Apple silicon), Trivy and curl.
+Building needs Docker with buildx (Colima works on Apple silicon), Trivy, curl and `expect`.

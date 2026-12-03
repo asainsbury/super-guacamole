@@ -1,8 +1,8 @@
 #!/bin/sh
-# Container entrypoint. Kept as a script (not an inline sh -c string) because
-# IOx re-quotes CMD/ENTRYPOINT arguments and breaks nested quotes.
-# Starts the endpoint prober in the background, then serves /www (including
-# status.txt) on TCP 8000 with BusyBox httpd in the foreground.
-echo "Hello, World from Alpine on a Catalyst 9300X (hello-alpine ${APP_VERSION:-unknown})"
-(sleep 2; exec /usr/local/bin/probe.sh loop) &
-exec httpd -f -v -p 8000 -h /www
+# Container entrypoint (container track). Kept as a script, not an inline
+# sh -c string, because IOx re-quotes CMD/ENTRYPOINT and breaks nested quotes.
+# Starts httpd (status pages on :8000), then hands over to the code loader,
+# which runs the code bundle selected by /config/code.version.
+echo "hello-alpine ${APP_VERSION:-unknown} starting"
+httpd -p 8000 -h /www
+exec /usr/local/bin/loader.sh

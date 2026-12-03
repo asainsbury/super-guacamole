@@ -1,18 +1,19 @@
-# Endpoint-probe container for Cisco Catalyst 9300X IOx app hosting.
-# Base: Alpine 3.24.4, pinned by digest. Packages are upgraded at build
-# time because the published image lags behind Alpine's security fixes.
+# Container track: the runtime for the endpoint-probe code bundles.
+# Changes rarely (security patches, runtime fixes). The probe code and the
+# endpoint list are shipped separately as code bundles; see code/.
+# Base: Alpine 3.24.4, pinned by digest; packages upgraded at build time
+# because the published image lags behind Alpine's security fixes.
 FROM alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
 
 ARG APP_VERSION=dev
 ENV APP_VERSION=$APP_VERSION
 
-# busybox-extras: httpd. git: pull endpoint config from a repo.
-RUN apk upgrade --no-cache && apk add --no-cache busybox-extras git
+# busybox-extras: httpd for the status pages.
+RUN apk upgrade --no-cache && apk add --no-cache busybox-extras
 
 COPY www/ /www/
-COPY etc/endpoints.conf /etc/hello/endpoints.conf
 COPY --chmod=0755 start.sh /start.sh
-COPY --chmod=0755 probe.sh /usr/local/bin/probe.sh
+COPY --chmod=0755 loader.sh /usr/local/bin/loader.sh
 
 EXPOSE 8000
 

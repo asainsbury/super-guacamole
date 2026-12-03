@@ -2,6 +2,8 @@
 
 For day-to-day operation after setup, see [operations.md](operations.md).
 
+> **Since image 2.0** the image is only a runtime. The probe code and endpoints are a separate code bundle. After step 6, ship the code with `scripts/build-code.sh && scripts/ship-code.sh`; until then, `loader.txt` reports `waiting for a code bundle`. Use `scripts/build-image.sh` and `scripts/ship-image.sh` in place of the older `build.sh` and `ship.sh`.
+
 A step-by-step guide to running `images/hello-alpine.tar` on the PoC switch (C9300X-12Y, IOS-XE 17.12.04) from an SSD-120G, over the rear copper management port.
 
 Commands marked **(verify)** were not found in the Cisco documents read for this guide. Check them on the switch with `?` before relying on them.

@@ -1,264 +1,262 @@
 # Operating the endpoint-probe container on the Catalyst 9300X
 
-A runbook for shipping, patching, starting and stopping the `hello` container, and loading a new set of endpoints to test. Every procedure here was run against the lab switch on 2026-12-03, and the timings are measured.
+A runbook for the `hello` app on the lab switch. It has **two tracks that move forward separately**:
 
-For first-time setup (SSD, management port, licence, IOx), see [deploy-guide.md](deploy-guide.md). For capacity and timings, see [performance.md](performance.md).
+| Track | What it is | Changes when | Shipped as | Version |
+|---|---|---|---|---|
+| **Container** | The runtime image: Alpine, BusyBox httpd, and the code loader | Security patches, runtime fixes (rarely) | IOx package `usbflash1:hello-alpine-<ver>.tar` | `VERSION` in `scripts/build-image.sh` (now 2.1) |
+| **Code** | The probe scripts and the endpoint list | Whenever the endpoints or the test logic change (often) | Bundle `code-<ver>.tgz` + `.sha256`, copied to the SSD share | `code/VERSION` (now 1.0.1) |
 
-## 1. The model
+Both tracks use `scp` only. Nothing on the switch pulls from the network.
+
+Every procedure here was run against the lab switch on 2026-12-03, and the timings are measured. For first-time setup (SSD, management port, licence, IOx), see [deploy-guide.md](deploy-guide.md). For capacity, see [performance.md](performance.md). For show commands and CVEs, see [switch-capabilities.md](switch-capabilities.md).
+
+## 1. How it works
 
 ```
- Laptop 192.168.100.10                       Catalyst C9300X-12Y 192.168.100.1 (Gi0/0, Mgmt-vrf)
- ┌──────────────────────────────┐  mgmt     ┌──────────────────────────────────────────────┐
- │ repo: super-guacamole        │  1 GbE    │ IOS-XE 17.12.04 + IOx                        │
- │  scripts/build.sh  → image   │──────────▶│ usbflash1: (SSD-240G)                        │
- │  scripts/ship.sh   → scp+IOx │  SSH/SCP  │  hello-alpine-<ver>.tar   image packages     │
- │  scripts/serve-repo.sh       │◀──────────│  iox_host_data_share/  ──mount──▶ /config    │
- │   git:// (read-only)         │  git://   │                                              │
- │  app-config/endpoints.conf   │           │  app "hello" 192.168.100.20                  │
- └──────────────────────────────┘           │   probe.sh: probes endpoints every 30 s      │
-                                            │   httpd :8000  /status.txt                   │
-                                            └──────────────────────────────────────────────┘
+ Laptop 192.168.100.10                     Catalyst C9300X-12Y 192.168.100.1 (Gi0/0, Mgmt-vrf)
+ ┌────────────────────────────┐   scp      ┌───────────────────────────────────────────────────────┐
+ │ container/ ─build-image─▶  │──────────▶ │ usbflash1:hello-alpine-2.1.tar ─▶ IOx app "hello"     │
+ │   images/hello-alpine.tar  │            │                                                       │
+ │ code/ ─build-code─▶        │   scp      │ usbflash1:iox_host_data_share/   (= /config, noexec)  │
+ │   bundles/code-<v>.tgz     │──────────▶ │   bundles/code-<v>.tgz(.sha256)                       │
+ │   code.version ───────────────────────▶ │   code.version            "1.0.1"                     │
+ └────────────────────────────┘            │   releases/<v>/  current -> releases/1.0.1            │
+                                           │   state/  logs/loader.log  logs/probe.log             │
+                                           │                                                       │
+                                           │ container 192.168.100.20                              │
+                                           │   loader.sh: every 10 s read code.version; on change: │
+                                           │     verify sha256 → unpack → stage /opt/code/<v>      │
+                                           │     → stop old worker → start new → 5 s health check  │
+                                           │   worker: /opt/code/<v>/run.sh → probe.sh             │
+                                           │   httpd :8000  /status.txt  /loader.txt               │
+                                           └───────────────────────────────────────────────────────┘
 ```
 
-- **Code and config live in git.** The image comes from `container/`, and the endpoint list is `app-config/endpoints.conf`.
-- **Ship:** the laptop builds a `linux/amd64` image, scans it, and copies it with `scp` to the SSD as `hello-alpine-<ver>.tar`. IOx then installs it, or upgrades the running app to it.
-- **Config is not inside the image.** The container re-reads the endpoint list on every probe cycle, so changing endpoints never needs a rebuild or a restart.
-- **The lab is air-gapped, so the laptop is the git server** (`scripts/serve-repo.sh`). The container fetches from `git://192.168.100.10/super-guacamole`.
+### The loader's contract (`container/loader.sh`)
+
+- **Inputs, written from the laptop with `scp`:**
+  - `bundles/code-<ver>.tgz`
+  - `bundles/code-<ver>.tgz.sha256`
+  - `code.version`, which holds one line naming the version to run
+- **Activating a version** happens when `code.version` names a version that isn't the current one. The loader then:
+  1. checks the SHA-256 checksum
+  2. unpacks to `releases/<ver>`
+  3. checks there's a `run.sh` and that `VERSION` matches
+  4. copies the release to `/opt/code/<ver>`, because the share is mounted **noexec** on the switch
+  5. stops the old worker, points `current` at the new release, and starts the new worker
+- **Health check:** if the new worker isn't running after 5 s, the version is marked bad and the previous version is restored. A bad version isn't retried until its bundle checksum or the image version changes.
+- **Supervision:**
+  - The loader restarts a worker that exits, waiting a little longer after each restart, up to 30 s.
+  - It restarts httpd if httpd stops.
+  - On a container start or image upgrade, it **resumes** whatever `current` points to.
+- **Outputs:**
+  - `http://192.168.100.20:8000/loader.txt`: image, code, wanted, previous, worker, restart count, last event
+  - `/status.txt`: probe results
+  - `logs/loader.log` and `logs/probe.log` on the share (1 MB each, with one rotation)
+
+### The code bundle's contract (`code/`)
+
+| File | Required | Purpose |
+|---|---|---|
+| `VERSION` | yes | Must match the bundle name |
+| `run.sh` | yes | Entrypoint. It must keep running; if it exits within 5 s, the version is rejected |
+| `probe.sh`, `endpoints.conf`, … | any | The code and its config |
+
+`run.sh` is started with these environment variables:
+- `CODE_DIR`: the staged copy, `/opt/code/<ver>`
+- `CODE_VERSION`
+- `STATUS_FILE`: `/www/status.txt`
+- `LOG_FILE`: `/config/logs/probe.log`
+
+The process gets `SIGTERM` when it's replaced.
 
 ### Where things live
 
 | Item | Location | Survives |
 |---|---|---|
-| Image packages | switch `usbflash1:hello-alpine-<ver>.tar` | Until deleted |
-| App settings (IP, mounts, env vars) | switch running config, `app-hosting appid hello`; source file [`configs/app-hosting-hello.cfg`](../configs/app-hosting-hello.cfg) | A reboot, after `write memory` |
-| Shared storage | switch `usbflash1:iox_host_data_share/`, which is `/config` in the container | Upgrade, uninstall and reinstall |
-| Git checkout of this repo | `/config/repo` (on the share) | Same as the share |
-| Probe log | `/config/logs/probe.log` (on the share), 1 MB with one rotation | Same as the share |
-| Probe results | `http://192.168.100.20:8000/status.txt`, which is `/www/status.txt` in the container | Rewritten every cycle |
-| Container filesystem | IOx overlay on the SSD | **Replaced on upgrade.** Treat it as temporary. |
+| Image packages | `usbflash1:hello-alpine-<ver>.tar` | Until deleted |
+| App settings (IP, mount) | Running config `app-hosting appid hello`; source file [`configs/app-hosting-hello.cfg`](../configs/app-hosting-hello.cfg) | A reboot, after `write memory` |
+| Code bundles, `code.version` | `usbflash1:iox_host_data_share/` (written from IOS-XE, **read-only to the container**) | Until deleted |
+| Unpacked releases, `current`, `state/`, `logs/` | The share (written by the container) | Image upgrades, uninstall |
+| Staged code `/opt/code/<ver>`, `/www` | The container filesystem | **Replaced on image upgrade**, then staged again automatically |
 
 ## 2. Setup on the laptop
 
 ```sh
 cd ~/projects/super-guacamole
-export SWITCH_PASS='<admin password>'     # used by every switch script
-scripts/serve-repo.sh                      # in a second terminal; keep it running for git mode
+export SWITCH_PASS='<admin password>'      # used by every switch script
 ```
 
 - The laptop's USB Ethernet must be at 192.168.100.10/24: `networksetup -setmanual "USB 10/100/1000 LAN" 192.168.100.10 255.255.255.0`.
-- Building needs Docker with buildx (Colima: `colima start`), Trivy, and `expect`. `expect` comes with macOS.
+- Building needs Docker with buildx (`colima start`; if builds fail on DNS after you change Wi-Fi network, run `colima restart`), plus Trivy and `expect`.
 
-### Scripts
+| Track | Script | Purpose |
+|---|---|---|
+| Container | `scripts/build-image.sh` | Build the image, smoke-test it with the loader and the current code on a noexec share, scan it with Trivy, export the tar |
+| Container | `scripts/ship-image.sh` | Copy the tar to the SSD, check its MD5, then install (new app) or upgrade |
+| Container | `scripts/app-ctl.sh` | `status`, `start`, `stop`, `restart`, `reapply`, `configure`, `set-runopts`, `no-runopts`, `logs`, `probe`, `exec`, `packages`, `rollback`, `uninstall`, `destroy` |
+| Code | `scripts/build-code.sh` | Check the scripts under BusyBox, run one probe cycle, package `bundles/code-<ver>.tgz` + `.sha256` |
+| Code | `scripts/ship-code.sh` | Copy the bundle to the share, then activate it (`ACTIVATE=no` to upload only) |
+| Code | `scripts/code-ctl.sh` | `status`, `list`, `activate <ver>`, `rollback`, `logs` |
+| Both | `scripts/switch-cmd.sh`, `app-exec.sh`, `switch-scp.sh`, `switch-get.sh` | Run switch commands, run container commands, copy files to and from the switch |
 
-| Script | Purpose |
-|---|---|
-| `scripts/build.sh` | Build, smoke-test, scan with Trivy, export `images/hello-alpine.tar` |
-| `scripts/ship.sh` | Copy the tar to the SSD, check its MD5, then install (new app) or upgrade (existing app) |
-| `scripts/app-ctl.sh` | Day-to-day control: `status`, `start`, `stop`, `restart`, `reapply`, `configure`, `set-runopts`, `logs`, `fetch-log`, `probe`, `exec`, `packages`, `rollback`, `uninstall`, `destroy` |
-| `scripts/push-config.sh` | Copy the endpoint list to the SSD share with `scp` (for scp mode) |
-| `scripts/serve-repo.sh` | Serve this repo read-only over `git://` for git mode |
-| `scripts/switch-cmd.sh` | Run IOS-XE commands over SSH. Never answers `[confirm]` prompts itself |
-| `scripts/app-exec.sh` | Run shell commands inside the container through `app-hosting connect` |
-| `scripts/switch-scp.sh`, `scripts/switch-get.sh` | Copy files to and from the switch (`scp -O`) |
+## 3. Code track
 
-## 3. Ship a new version
-
-```sh
-VERSION=1.5 scripts/build.sh     # fails on any fixable vulnerability or a failed smoke test
-scripts/ship.sh                  # about 40 s: scp, MD5 check, stop, deactivate, upgrade, activate, start
-scripts/app-ctl.sh status
-curl http://192.168.100.20:8000/status.txt
-git add -A && git commit -m "Image v1.5: ..." && git push
-```
-
-- `ship.sh` reads the version from the image tar and uploads it as `usbflash1:hello-alpine-<ver>.tar`. The previous package stays on the SSD for rollback.
-- **Never reuse a version number.** `upgrade` to the same package name is ambiguous, and the old file is your rollback.
-- Bump `VERSION` in `scripts/build.sh` so the default matches what you shipped.
-
-## 4. Patch (security updates)
-
-The image pins Alpine by digest but runs `apk upgrade` at build time. A rebuild therefore picks up every Alpine security fix published so far, and the Trivy step fails the build if anything fixable is still open.
-
-1. Check for new vulnerabilities: `trivy image --scanners vuln --ignore-unfixed hello-alpine:<current>`. Do this weekly, or when a CVE is announced.
-2. Rebuild with the next version: `VERSION=<next> scripts/build.sh`.
-3. If the Alpine release itself goes out of support, change the `FROM` line to the new release's digest:
-   `docker pull --platform linux/amd64 alpine:<x.y.z>` then `docker image inspect alpine:<x.y.z> --format '{{index .RepoDigests 0}}'`.
-4. `scripts/ship.sh`, check `status.txt`, then commit.
-5. If something breaks: `scripts/app-ctl.sh rollback <previous>`. This took about 36 s.
-
-To clean up the SSD, keep the current version and one previous one:
+### Change the endpoints or the probe code
 
 ```sh
-scripts/app-ctl.sh packages
-scripts/switch-cmd.sh 'delete /force usbflash1:hello-alpine-<old>.tar'
+vi code/endpoints.conf               # and/or code/probe.sh
+echo 1.0.2 > code/VERSION            # every change gets a new version; never reuse one
+scripts/build-code.sh                # BusyBox syntax check + one probe cycle, then package
+scripts/ship-code.sh                 # upload, then activate: ~16 s
+scripts/code-ctl.sh status
+git add -A && git commit -m "code 1.0.2: <what changed>" && git push
 ```
 
-## 5. Start, stop and status
+**Measured:** `ship-code.sh` took 16 s end to end, and the new code was running 14 s after `code.version` changed.
 
-```sh
-scripts/app-ctl.sh status     # state, version, run options, IP, CPU/memory/disk use
-scripts/app-ctl.sh stop       # about 16 s
-scripts/app-ctl.sh start      # about 5 s until status.txt is served again
-scripts/app-ctl.sh restart
-```
-
-- The app comes back up by itself after a switch reload: its state and config are kept, provided you ran `write memory`.
-- App states: `DEPLOYED` (installed) → `ACTIVATED` (resources reserved) → `RUNNING`, and `STOPPED` when stopped.
-
-## 6. Load a new set of endpoints
-
-### Endpoint file format: `app-config/endpoints.conf`
+### Endpoint file format: `code/endpoints.conf`
 
 ```
 # name                type  target
 switch-gw             ping  192.168.100.1
-laptop-git            tcp   192.168.100.10:9418
+switch-https          tcp   192.168.100.1:443
 self-http             http  http://127.0.0.1:8000/
 ```
 
 - `ping <host>`: one ICMP echo.
-- `tcp <host>:<port>`: TCP connect (`nc -z`).
-- `http <url>`: HTTP GET; any 2xx or 3xx response counts as OK. HTTPS works too.
+- `tcp <host>:<port>`: TCP connect.
+- `http <url>`: HTTP GET; any 2xx or 3xx response counts as OK.
 - Each probe times out after 3 s (`PROBE_TIMEOUT`).
-- Lines starting with `#`, and blank lines, are ignored.
-- Results look like this:
+- The status header shows which code version produced the results (`code=1.0.1`).
 
-```
-# 2026-12-03T01:45:46Z config=/config/repo/app-config/endpoints.conf md5=ddbb… git 3e961f3
-NAME                 TYPE  TARGET                                   STATE MS
-switch-gw            ping  192.168.100.1                            OK    0
-unreachable-demo     tcp   192.168.100.99:80                        FAIL  3000
-```
-
-The `config=`, `md5=` and `git` fields in the header show exactly which config is live.
-
-### Which config is used (first match wins)
-
-1. `$ENDPOINTS_FILE`, if it's set.
-2. `/config/repo/app-config/endpoints.conf`, when `GIT_URL` is set. This is git mode, the current setup.
-3. `/config/endpoints.conf`, copied in with `scp`. This is scp mode.
-4. `/etc/hello/endpoints.conf`, the default built into the image.
-
-### Option A: git mode (recommended)
+### Upload now, activate later (staged rollout)
 
 ```sh
-vi app-config/endpoints.conf
-git commit -am "endpoints: add <x>"
-# the container fetches within GIT_PULL_INTERVAL (30 s) and probes within INTERVAL (30 s)
-curl http://192.168.100.20:8000/status.txt     # check the 'git <rev>' field matches
-git push                                         # to GitHub, for the record
+ACTIVATE=no scripts/ship-code.sh     # bundle is on the switch but not running
+scripts/code-ctl.sh activate 1.0.2   # when ready
 ```
 
-- **Measured:** the change was live **14 s** after the commit. The worst case is about 60 s.
-- The container does a shallow fetch of `GIT_BRANCH` (`--depth 1`) and then a hard reset to it. So the checkout always matches the branch, and local edits on the switch are thrown away.
-- If the git server can't be reached, the container logs `WARN git fetch failed` and **keeps probing with the last config it had**.
-- `scripts/serve-repo.sh` serves the laptop's working repo, so only **committed** changes are visible.
-
-### Option B: scp mode
-
-Use this when git isn't available. It only applies if `GIT_URL` is not set, or the git checkout has no `app-config/endpoints.conf`.
+### Roll back
 
 ```sh
-scripts/push-config.sh                       # app-config/endpoints.conf → usbflash1:iox_host_data_share/endpoints.conf
-scripts/push-config.sh /path/to/other.conf
+scripts/code-ctl.sh rollback         # back to the loader's 'previous': ~16 s
+scripts/code-ctl.sh activate 1.0.0   # or any version whose bundle is on the switch
 ```
 
-- **Measured:** live **23 s** after the push. The worst case is one `INTERVAL` (30 s).
-- To switch from git mode to scp mode: `scripts/app-ctl.sh no-runopts 2`, then `scripts/app-ctl.sh reapply`. Also update [`configs/app-hosting-hello.cfg`](../configs/app-hosting-hello.cfg) to match.
+Releases that were already unpacked switch back without re-verifying.
 
-### Run a probe cycle now
+### What happens with a bad bundle
+
+These cases were tested locally against the same image:
+
+| Problem | Result |
+|---|---|
+| Wrong checksum | `last_event=code X rejected: checksum mismatch …`. The current code keeps running |
+| `run.sh` exits within 5 s | `code X failed to start; rolled back to <previous>`. The version is marked bad |
+| Missing bundle or `run.sh` | Rejected with a reason. The current code keeps running |
+
+To retry a rejected version, ship a fixed bundle under a **new** version.
+
+### Clean up old bundles
 
 ```sh
-scripts/app-ctl.sh probe        # one cycle now, prints the table
+scripts/code-ctl.sh list
+scripts/switch-cmd.sh 'delete /force usbflash1:iox_host_data_share/bundles/code-1.0.0.tgz' \
+                      'delete /force usbflash1:iox_host_data_share/bundles/code-1.0.0.tgz.sha256'
 ```
 
-## 7. Change app settings (env vars, mounts, network)
+Keep the current version and the previous one. Unpacked copies in `releases/` belong to the container and can only be removed from inside it:
+`scripts/app-ctl.sh exec 'rm -rf /config/releases/1.0.0'`.
 
-App settings are IOS-XE config under `app-hosting appid hello`, and they only take effect after the app is **deactivated and activated again**.
+## 4. Container track
+
+### Patch or upgrade the runtime
 
 ```sh
-vi configs/app-hosting-hello.cfg                 # the source of truth
-scripts/app-ctl.sh configure                     # apply it to the running config
-scripts/app-ctl.sh reapply                       # stop → deactivate → activate → start
+VERSION=2.2 scripts/build-image.sh   # fails on a failed smoke test or any fixable vulnerability
+scripts/ship-image.sh                # ~40 s: scp, MD5, stop, deactivate, upgrade, activate, start
+scripts/code-ctl.sh status           # loader resumes the same code: last_event=resumed code <v>
+git add -A && git commit -m "image 2.2: <why>" && git push
+```
+
+- The image pins Alpine by digest and runs `apk upgrade` at build time. A rebuild therefore picks up every Alpine fix published so far. To check for new vulnerabilities, run `trivy image --scanners vuln --ignore-unfixed hello-alpine:<current>` weekly, or when a CVE is announced.
+- When the Alpine release goes out of support, change the `FROM` line to the new release's digest.
+- **The image doesn't contain the code.** Image upgrades don't change which code runs, and code releases don't need an image upgrade.
+- If a runtime change alters the loader's contract (the inputs or the `run.sh` environment), say so in the commit and ship the matching code first.
+
+### Roll back the image
+
+```sh
+scripts/app-ctl.sh packages
+scripts/app-ctl.sh rollback 2.1      # ~36 s
+```
+
+Keep the current image and the previous one on the SSD. Delete older ones with `delete /force usbflash1:hello-alpine-<ver>.tar`.
+
+### Start, stop and status
+
+```sh
+scripts/app-ctl.sh status            # IOx state, version, run options, utilisation
+scripts/app-ctl.sh stop              # ~16 s
+scripts/app-ctl.sh start             # ~5 s; loader resumes the current code
+scripts/app-ctl.sh restart
+scripts/app-ctl.sh probe             # one probe cycle of the current code, now
+scripts/app-ctl.sh logs 50           # loader.log + probe.log
+```
+
+The app comes back up by itself after a switch reload, provided you ran `write memory`.
+
+### Change app settings (network, mount, env)
+
+```sh
+vi configs/app-hosting-hello.cfg
+scripts/app-ctl.sh configure         # apply to the running config
+scripts/app-ctl.sh reapply           # stop → deactivate → activate → start
 scripts/switch-cmd.sh 'write memory'
 ```
 
-Or change a single line: `scripts/app-ctl.sh set-runopts 2 "-e INTERVAL=10 ..."`, then `reapply`.
+The current settings mount the share at `/config` and set no environment variables. You can tune these with `set-runopts 2 "-e NAME=value …"` followed by `reapply`:
 
 | Env var | Default | Meaning |
 |---|---|---|
-| `GIT_URL` | (unset, so scp mode) | Repo to clone or fetch, e.g. `git://192.168.100.10/super-guacamole` |
-| `GIT_BRANCH` | remote HEAD | Branch to follow |
-| `GIT_PULL_INTERVAL` | 60 | Seconds between git fetches |
-| `INTERVAL` | 30 | Seconds between probe cycles |
-| `PROBE_TIMEOUT` | 3 | Seconds per probe |
-| `ENDPOINTS_FILE` | (unset) | Use this endpoint file instead of the normal order |
-| `CONFIG_DIR` / `GIT_DEST` | `/config` / `/config/repo` | Where the mount and the checkout live |
-| `LOG_FILE` | `$CAF_APP_LOG_DIR/probe.log` | Set to `/config/logs/probe.log` so the log can be copied off the switch |
-| `LOG_MAX_BYTES` | 1048576 | Log size before rotating to `.1` |
+| `CHECK_INTERVAL` | 10 | Seconds between loader checks of `code.version` |
+| `STARTUP_GRACE` | 5 | Seconds a new worker must survive |
+| `INTERVAL` | 30 | Seconds between probe cycles (read by the code) |
+| `PROBE_TIMEOUT` | 3 | Seconds per probe (read by the code) |
 
-Current run-opts:
-
-```
-run-opts 1 "-v /vol/usb1/iox_host_data_share:/config"
-run-opts 2 "-e GIT_URL=git://192.168.100.10/super-guacamole -e GIT_BRANCH=container-poc -e GIT_PULL_INTERVAL=30 -e LOG_FILE=/config/logs/probe.log"
-```
-
-## 8. Logs and troubleshooting
+### Remove or rebuild from scratch
 
 ```sh
-scripts/app-ctl.sh logs 50                   # tail of probe.log, read inside the container
-scripts/app-ctl.sh fetch-log probe.log       # copy it to the laptop
-scripts/app-ctl.sh exec 'ls -la /config' 'df -h /'
-scripts/app-ctl.sh export-tracelog           # IOx's own trace bundle for TAC (a .bin.gz, not probe.log)
-scripts/switch-cmd.sh 'show logging | include hello|IOX'
+scripts/app-ctl.sh destroy           # stop, deactivate, uninstall, remove app config (~37 s)
+scripts/app-ctl.sh configure && scripts/ship-image.sh && scripts/switch-cmd.sh 'write memory'
 ```
 
-The log records:
-- start-up (version, interval, git URL)
-- each `config loaded: <file> (md5 …)` when the config changes
-- each probe cycle's OK and FAIL counts
-- one line for each endpoint that failed
+The share, including the bundles, `code.version`, the releases and the logs, survives `destroy`. A rebuilt container resumes the same code.
 
-## 9. Remove or rebuild from scratch
-
-```sh
-scripts/app-ctl.sh uninstall      # stop → deactivate → uninstall; app config kept
-scripts/app-ctl.sh destroy        # also removes the app-hosting config block (about 37 s)
-
-scripts/app-ctl.sh configure      # rebuild from scratch (about 22 s to serving)
-scripts/ship.sh
-scripts/switch-cmd.sh 'write memory'
-```
-
-- `destroy` doesn't touch the SSD share. `/config/repo`, `/config/logs` and any scp'd config survive. After the rebuild, the container fetched instead of re-cloning.
-- To wipe the share: `scripts/app-ctl.sh exec 'rm -rf /config/repo /config/logs /config/endpoints.conf'` before destroying. Files the container created can only be deleted from inside the container.
-
-## 10. Raw IOS-XE equivalents
+## 5. Raw IOS-XE equivalents
 
 | Task | CLI |
 |---|---|
-| Copy an image | `scp -O hello-alpine.tar admin@192.168.100.1:usbflash1:hello-alpine-1.4.tar`, then `verify /md5 usbflash1:hello-alpine-1.4.tar` |
-| Install | `app-hosting install appid hello package usbflash1:hello-alpine-1.4.tar` |
-| Activate / start | `app-hosting activate appid hello`, `app-hosting start appid hello` |
-| Stop / deactivate | `app-hosting stop appid hello`, `app-hosting deactivate appid hello` |
-| Upgrade or roll back (from DEPLOYED) | `app-hosting upgrade appid hello package usbflash1:hello-alpine-<ver>.tar` |
-| Uninstall | `app-hosting uninstall appid hello` (from DEPLOYED) |
+| Copy an image | `scp -O hello-alpine.tar admin@192.168.100.1:usbflash1:hello-alpine-2.1.tar`, then `verify /md5 usbflash1:hello-alpine-2.1.tar` |
+| Copy a code bundle | `scp -O bundles/code-1.0.1.tgz* admin@192.168.100.1:usbflash1:iox_host_data_share/bundles/` |
+| Activate code | `echo 1.0.1 > code.version`, then `scp -O code.version admin@192.168.100.1:usbflash1:iox_host_data_share/code.version` |
+| Install / activate / start | `app-hosting install appid hello package usbflash1:hello-alpine-2.1.tar`, `app-hosting activate appid hello`, `app-hosting start appid hello` |
+| Stop / deactivate / uninstall | `app-hosting stop appid hello`, `app-hosting deactivate appid hello`, `app-hosting uninstall appid hello` |
+| Upgrade or roll back an image (from DEPLOYED) | `app-hosting upgrade appid hello package usbflash1:hello-alpine-<ver>.tar` |
 | Shell in the container | `app-hosting connect appid hello session` (`exit` to leave) |
-| Copy into the app's private data | `app-hosting data appid hello copy usbflash1:<file> <dst>` (goes to `/iox_data/appdata`) |
-| Status | `show app-hosting list`, `show app-hosting detail appid hello`, `show app-hosting utilization appid hello`, `show app-hosting resource` |
+| Status | `show app-hosting list`, `show app-hosting detail appid hello`, `show app-hosting utilization appid hello` |
+| Make or remove a folder on the share | `mkdir usbflash1:iox_host_data_share/<d>` (one prompt); `rmdir …` asks **two** questions: a name, then `[confirm]` |
 
-## 11. Constraints and gotchas
+## 6. Constraints and gotchas
 
-- **Entrypoint quoting:** IOx wraps the image's start command in single quotes, so an inline `sh -c '…'` with its own quotes breaks. Always start from a script.
+- **The share is noexec** on the switch, so code can't run from `/config`. The loader runs a copy in `/opt/code`. The image smoke test mounts a noexec share so this is caught locally.
 - **Permissions on the share:**
   - The container's root user is remapped to host uid 1000000.
-  - Folders created from IOS-XE (`mkdir usbflash1:iox_host_data_share/x`) show up as owned by `nobody` and are **read-only** to the container.
-  - Anything the container must write to, it has to create itself. `probe.sh` does this for its log folder.
-- **Networking:**
-  - The container's IP must be in the Gi0/0 subnet, because app hosting isn't VRF-aware.
-  - From the container, the switch's own management IP answers ping and TCP 443, but **not TCP 22** (SSH).
-  - The very first probe after a start may time out while the container resolves the switch's address (ARP).
-- **Licence:** installing an app needs `network-advantage addon dna-advantage`. The usage must be reported to Cisco offline: `license smart save usage all file flash:rum.txt`, then upload it to the Smart Account.
-- **Git mode depends on the laptop:** if `serve-repo.sh` isn't running, probing carries on with the last config, but endpoint changes stop arriving.
-- **Container filesystem:** it's replaced on every upgrade. Anything worth keeping goes in `/config`.
+  - Folders and files created from IOS-XE (`bundles/`, `code.version`) are read-only to the container.
+  - Files the container creates (`releases/`, `logs/`, `state/`) can only be deleted from inside the container.
+- **Entrypoint quoting:** IOx wraps the image's start command in single quotes, so an inline `sh -c '…'` with its own quotes breaks. Always start from a script.
+- **Networking:** the container's IP must be in the Gi0/0 subnet. From the container, the switch's management IP answers ping and TCP 443, but not TCP 22.
+- **Licence:** app hosting needs `network-advantage addon dna-advantage`. The usage must be reported to Cisco offline.
+- **Versions are never reused**, in either track. `build-code.sh` refuses to build a version that already has a bundle.

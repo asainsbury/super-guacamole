@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# Ship the built image to the switch and install or upgrade the app.
-#   SWITCH_PASS='...' scripts/ship.sh            # version from the image tar
-#   SWITCH_PASS='...' APPID=hello scripts/ship.sh
+# Container track: ship the built runtime image (scripts/build-image.sh) to
+# the switch and install or upgrade the app. The running code bundle is on the
+# SSD share and is not touched: the loader resumes it after the upgrade.
+#   SWITCH_PASS='...' scripts/ship-image.sh            # version from the image tar
+#   SWITCH_PASS='...' APPID=hello scripts/ship-image.sh
 # Steps: scp tar -> usbflash1:hello-alpine-<ver>.tar, verify MD5, then
 #   new app:      install -> activate -> start
 #   existing app: stop -> deactivate -> upgrade -> activate -> start

@@ -89,16 +89,17 @@ The tests ran inside the `hello` container (Alpine 3.24.4, default profile) usin
 
 | Operation | Time |
 |---|---|
-| `scripts/build.sh` (build, smoke test, Trivy scan, export) | about 1 min (with a warm cache) |
-| `scripts/ship.sh` upgrade (13 MB image: scp, MD5, stop, deactivate, upgrade, activate, start) | 38–42 s |
-| Rebuild from nothing (`configure` + `ship.sh` fresh install) | 22 s to serving |
+| `scripts/build-image.sh` (build, smoke test, Trivy scan, export) | about 1 min (with a warm cache) |
+| `scripts/build-code.sh` (BusyBox check, one probe cycle, package) | about 5 s |
+| `scripts/ship-image.sh` upgrade (7–13 MB image: scp, MD5, stop, deactivate, upgrade, activate, start) | 38–42 s |
+| Rebuild from nothing (`configure` + `ship-image.sh` fresh install) | 22 s to serving |
 | Rollback or roll forward (`app-ctl.sh rollback <ver>`) | 36–37 s |
 | `stop` | 16 s |
 | `start` until `status.txt` is served | 5 s |
 | `destroy` (stop, deactivate, uninstall, remove config) | 37 s |
-| Initial `git clone` (shallow) at container start | about 1 s |
-| New endpoints via git commit → live | 14 s (worst case about 60 s) |
-| New endpoints via scp push → live | 23 s (worst case about 30 s) |
+| `scripts/ship-code.sh` (upload a code bundle and activate it) | 16 s end to end |
+| New code live after `code.version` changes (loader check, verify, unpack, stage, 5 s health check) | 14 s |
+| Code rollback (`code-ctl.sh rollback`) | 14–16 s |
 
 ## 6. Sizing guidance for the PoC
 
