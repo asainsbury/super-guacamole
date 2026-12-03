@@ -11,6 +11,8 @@ Both tracks use `scp` only. Nothing on the switch pulls from the network.
 
 Every procedure here was run against the lab switch on 2026-12-03, and the timings are measured. For first-time setup (SSD, management port, licence, IOx), see [deploy-guide.md](deploy-guide.md). For capacity, see [performance.md](performance.md). For show commands and CVEs, see [switch-capabilities.md](switch-capabilities.md).
 
+![Operating infographic](operating-infographic.svg)
+
 ## 1. How it works
 
 ```

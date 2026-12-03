@@ -31,6 +31,18 @@ The SSD (`usbflash1:`) holds two kinds of files:
 
 GitHub is only reached from the laptop, never from the lab. The full walkthrough is in [docs/lab-overview.md](docs/lab-overview.md).
 
+## How to operate it
+
+![Operating infographic: every-session steps, the code track (edit, version, build, ship, loader swaps it in) and the container track (edit, build and scan, ship, IOx upgrade, code resumes), with outcomes and troubleshooting](docs/operating-infographic.svg)
+
+Start every session by setting the password, starting the log collector, fixing the switch clock and checking status. After that:
+
+- **Code track** (green), for endpoint and probe changes: bump `code/VERSION`, then run `build-code.sh` and `ship-code.sh`. The loader on the switch swaps the code in within about 15 s without restarting the container, and rolls it back by itself if the new code fails.
+- **Container track** (blue), for Alpine fixes or loader changes: build with a new `VERSION` (the build smoke-tests and scans the image), then run `ship-image.sh`. IOx upgrades the app in about 40 s, and the same code resumes.
+- **App settings** such as IP, mount or environment are in neither track. Edit `configs/app-hosting-hello.cfg`, then run `app-ctl.sh configure` and `reapply`.
+
+The bottom-right panel says what each warning in `lab-logs/syslog.log` means and what to do. The full runbook is [docs/operations.md](docs/operations.md).
+
 ## Quick reference
 
 ```sh
@@ -65,6 +77,7 @@ scripts/syslog-collector.sh start && scripts/clock-sync.sh
 | `configs/switch-logging.cfg`, `scripts/switch-apply.sh` | switch | Persistent and remote syslog, EEM app watchdog; applied and saved by `switch-apply.sh` |
 | `scripts/syslog-collector.sh`, `scripts/clock-sync.sh` | both | Laptop syslog collector (udp/5514 → `lab-logs/`); set the switch clock from the laptop |
 | `docs/lab-overview.md`, `lab-diagram.svg` | | One-page overview of the solution, with the lab diagram |
+| `docs/operating-infographic.svg` | | How to update the code and the image, at a glance |
 | `docs/deploy-guide.md` | | First-time setup: SSD, laptop connection, licence, IOx |
 | `docs/operations.md` | | Runbook for both tracks |
 | `docs/performance.md` | | Datasheet specs plus measured performance |
