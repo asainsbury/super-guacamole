@@ -7,7 +7,7 @@ It ships on **two tracks that move forward separately**:
 - **Container track:** the runtime image (Alpine, httpd, and a code loader). Shipped as an IOx package and upgraded rarely.
 - **Code track:** the probe scripts and the endpoint list. Shipped as a versioned bundle with `scp` to the SSD share. The loader in the running container checks it, swaps it in with no restart, and rolls it back if it fails.
 
-**Start here:** [docs/operations.md](docs/operations.md) (runbook) · [docs/performance.md](docs/performance.md) (performance) · [docs/switch-capabilities.md](docs/switch-capabilities.md) (show commands, features, CVEs)
+**Start here:** [docs/lab-overview.md](docs/lab-overview.md) (overview + lab diagram) · [docs/operations.md](docs/operations.md) (runbook) · [docs/performance.md](docs/performance.md) (performance) · [docs/switch-capabilities.md](docs/switch-capabilities.md) (show commands, features, CVEs)
 
 ## Quick reference
 
@@ -37,6 +37,7 @@ scripts/app-ctl.sh status | stop | start | rollback 2.1
 | `scripts/switch-cmd.sh`, `app-exec.sh`, `switch-scp.sh`, `switch-get.sh` | both | Run switch commands, run container commands, copy files to and from the switch |
 | `configs/base-config.txt`, `configs/c9300x-poc-running.txt` | switch | Base config (management IP, SSH, SCP); sanitised running config |
 | `scripts/console-probe.sh` | switch | Send a line to the serial console and print the reply |
+| `docs/lab-overview.md`, `lab-diagram.svg` | | One-page overview of the solution, with the lab diagram |
 | `docs/deploy-guide.md` | | First-time setup: SSD, laptop connection, licence, IOx |
 | `docs/operations.md` | | Runbook for both tracks |
 | `docs/performance.md` | | Datasheet specs plus measured performance |
