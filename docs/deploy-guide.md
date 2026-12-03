@@ -60,11 +60,11 @@ Laptop (macOS):
 
 ```sh
 networksetup -listallnetworkservices                 # find the wired / USB Ethernet service
-sudo networksetup -setmanual "<service>" 192.168.100.10 255.255.255.0
+networksetup -setmanual "<service>" 192.168.100.10 255.255.255.0
 ifconfig | grep -B4 192.168.100.10                   # confirm
 ```
 
-Undo later with `sudo networksetup -setdhcp "<service>"`.
+Undo later with `networksetup -setdhcp "<service>"`. On this laptop the service is `USB 10/100/1000 LAN` (en5). It worked without sudo.
 
 ## 3. Apply the switch base config (SSH + SCP)
 

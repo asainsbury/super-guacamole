@@ -118,6 +118,25 @@ screen -S 4477 -X log off
 
 `show platform software iox`: IOx (CAF), IOxman and Dockerd are **not running**. Libvirtd is running.
 
+### 7. Management port connectivity
+
+- The laptop's USB Ethernet adapter (`USB 10/100/1000 LAN`, en5) is cabled to the rear **management port Gi0/0**.
+- The C9300X-12Y's front ports are all fibre (SFP), so Gi0/0 is the only copper data port.
+- At first the laptop showed no link: Gi0/0 is `administratively down` on a fresh switch.
+- Applied [`configs/base-config.txt`](../configs/base-config.txt) through the console session:
+  - hostname `c9300x-poc`
+  - Gi0/0 `192.168.100.1/24` in Mgmt-vrf, `no shutdown`
+  - local user `admin` (same password as the enable secret, for the PoC)
+  - 2048-bit RSA key, SSH v2, SCP server, SSH-only VTY lines with `login local`
+  - `write memory`
+- IOS-XE warned that `crypto key generate rsa modulus ... label ...` is a hidden command. The config file now uses the supported form, `crypto key generate rsa general-keys modulus 2048 label SSH-KEY`.
+- Laptop: `networksetup -setmanual "USB 10/100/1000 LAN" 192.168.100.10 255.255.255.0`. This worked without sudo.
+- Results:
+  - `ping 192.168.100.1` works. The first packet is lost while the laptop learns the switch's address (ARP).
+  - TCP 22 is open.
+  - `ssh admin@192.168.100.1` with password login works (ran `show clock`).
+- The switch clock isn't synced (`*` before the time, UTC). Set NTP or the clock later if log timestamps matter.
+
 ## Lessons
 
 - Silence on the console doesn't mean the cable is broken: the switch may still be booting.
@@ -131,6 +150,8 @@ screen -S 4477 -X log off
 - [x] Set the enable secret (saved to nvram).
 - [x] `show version`: 17.12.04, new enough for app hosting.
 - [x] `show inventory`: no SSD fitted.
+- [x] Management port up, and SSH from the laptop to 192.168.100.1 working.
+- [ ] Install the SSD (see [deploy-guide.md](deploy-guide.md)).
 - [ ] Confirm the C9300X can host apps on internal `flash:` (no SSD), or fit a Cisco SSD (e.g. SSD-120G) in the rear USB 3.0 port.
 - [ ] `iox`, then `show app-hosting resource` / `show app-hosting infra`.
 - [ ] Set up networking for the container (AppGigabitEthernet or management interface).
