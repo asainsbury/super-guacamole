@@ -360,6 +360,14 @@ Entry-point : /bin/sh -c 'echo 'Hello, World from Alpine on a Catalyst 9300X'; e
 - The SSD now holds only image 2.1. Code bundles 1.0.0 and 1.0.1 are in `bundles/`. `write memory` was run.
 - Switch show commands, available features, the Docker version (19.03.13-ce) and CVEs are documented separately in [switch-capabilities.md](switch-capabilities.md).
 
+### 15. Web server turned off
+
+- **Why:** CVE-2026-20004 (TLS memory exhaustion, CVSS 7.4) affects 17.12.4, and HTTPS was on by default. Nothing in our tooling uses the web interface. See [switch-capabilities.md](switch-capabilities.md).
+- **Change:** `no ip http server`, `no ip http secure-server`, then `write memory`. `show ip http server status` now reports both as Disabled.
+- **Check from the laptop:** ports 80 and 443 still accepted connections for a few seconds, then closed. SSH (22) is unaffected.
+- **Knock-on effect:** the `switch-https` probe (TCP 443) started failing. Code **1.0.2** removes that endpoint; it was shipped with `ship-code.sh` and live 10 s after `code.version` changed.
+- `configs/base-config.txt` now includes the two `no ip http` lines, and the sanitised running config was refreshed.
+
 ## Lessons
 
 - Silence on the console doesn't mean the cable is broken: the switch may still be booting.

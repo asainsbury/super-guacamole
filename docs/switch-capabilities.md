@@ -104,7 +104,7 @@ show running-config | include netconf|restconf|gnmi|ip http|iox|ip ssh|scp|snmp
 | NETCONF-YANG | **Disabled** (would listen on port 830 if enabled) | `show netconf-yang status` |
 | RESTCONF / gNMI | Not configured; `show gnmi-yang state` → "process ... not responding" (not running) | running config |
 | Model-driven telemetry | Not running (`show telemetry ietf subscription all` → "process not responding") | |
-| HTTP/HTTPS server (web UI) | **Enabled**: HTTP on 80 (plus helper port 21111), HTTPS on 443, local authentication | `show ip http server status` |
+| HTTP/HTTPS server (web UI) | **Disabled on 2026-12-03** (`no ip http server`, `no ip http secure-server`, saved). It had been on (HTTP 80, HTTPS 443) as the factory default | `show ip http server status` |
 | SSH | v2, RSA 2048 key; password, keyboard-interactive and public-key login; allows chacha20-poly1305 | `show ip ssh` |
 | SCP server | Enabled (`ip scp server enable`) | running config |
 | SNMP, IKEv2, DHCP snooping | Not configured | running config |
@@ -123,20 +123,20 @@ show running-config | include netconf|restconf|gnmi|ip http|iox|ip ssh|scp|snmp
 
 How to read this:
 - **Affects 17.12.4?** is from public advisory data where I could find it. Where I couldn't confirm it, it says so.
-- **Exposed here?** is my judgement for this lab config: management port only, air-gapped, web UI on, SCP on, no SNMP or IKEv2.
+- **Exposed here?** is my judgement for this lab config: management port only, air-gapped, web UI **off** (since 2026-12-03), SCP on, no SNMP or IKEv2.
 
 ### IOS-XE 17.12.4
 
 | Advisory / CVE | Severity | Component | Affects 17.12.4? | Exposed here? | Mitigation |
 |---|---|---|---|---|---|
-| CVE-2026-20004 (`cisco-sa-iosxe-tls-dos-TVgLDEZL`, Mar 2026 bundle) | High, CVSS 7.4 | TLS library: memory-exhaustion DoS | **Yes**: affected lists include 17.12.1–17.12.4b | **Yes**: the HTTPS server is on port 443 | No workaround per Cisco. Upgrade; until then, turn off HTTPS if not needed, or limit it with an ACL |
+| CVE-2026-20004 (`cisco-sa-iosxe-tls-dos-TVgLDEZL`, Mar 2026 bundle) | High, CVSS 7.4 | TLS library: memory-exhaustion DoS | **Yes**: affected lists include 17.12.1–17.12.4b | **Not via HTTPS since 2026-12-03**: the HTTPS server is off. Other TLS users (for example Smart Licensing reporting, which is outbound and blocked by the air gap) aren't covered by this check | No workaround per Cisco. Upgrade to a fixed release |
 | `cisco-sa-scp-dos-duAdXtCg` (Mar 2026 bundle) | See advisory | SCP server: DoS | Not confirmed | **Possibly**: `ip scp server enable` is set (we use it for uploads) | Upgrade; keep SCP reachable only on the management subnet |
 | March 2026 bundle (ERP-75297), 12 advisories, incl. CVE-2026-20084 DHCP snooping DoS (8.6), CVE-2026-20012 IKEv2 DoS (8.6), CVE-2026-20110 local CLI DoS (6.5), secure-boot bypass (`cisco-sa-xe-secureboot-bypass-B6uYxYSZ`) | High / Medium | Various | Likely for several. Check each advisory | DHCP snooping and IKEv2 aren't configured, so **not exposed**. The CLI DoS needs a local login. Secure boot needs physical or admin access | Upgrade |
 | CVE-2025-20352 (`cisco-sa-snmp-x4LPhte`), exploited in the wild | High | SNMP stack overflow (DoS / RCE) | Affected trains not confirmed for 17.12 | **No**: SNMP isn't configured | Keep SNMP off, or limit it to trusted hosts; upgrade |
 | IOS-XE security hardening update (Aug 2026) | Critical | Multiple | Reported as affecting 17.12 **before 17.12.8** (Cisco Community AMA; not confirmed in an advisory) | Unknown | Plan an upgrade to **17.12.8 or later** |
 | CVE-2023-20198 / CVE-2023-20273 (web UI implant, 2023) | Critical, 10.0 | Web UI | **No**: fixed in 17.12 from 17.12.2 (CSCwh87343) | Not applicable | Already fixed |
 | CVE-2023-48795 "Terrapin" (SSH prefix truncation) | Medium, 5.9 | SSH (chacha20-poly1305, CBC-EtM) | Cisco status unclear (CSCwi59338 / CSCwj31317); chacha20-poly1305 **is offered** on this switch | Low: needs someone in the middle of the management link | `ip ssh server algorithm encryption aes256-gcm aes128-gcm aes256-ctr aes128-ctr` |
-| Third-party reports of an April 2026 web UI RCE "CVE-2026-1834", fixed in 17.12.4a | Reported critical | Web UI | **Unverified**: the only source is an exam-dump news site; no Cisco advisory found | If real: yes, the web UI is on | Turn off the web UI (below) and check the Software Checker |
+| Third-party reports of an April 2026 web UI RCE "CVE-2026-1834", fixed in 17.12.4a | Reported critical | Web UI | **Unverified**: the only source is an exam-dump news site; no Cisco advisory found | If real: no, the web UI is off | Turn off the web UI (below) and check the Software Checker |
 
 ### IOx / app hosting
 
@@ -157,7 +157,7 @@ How to read this:
 
 **Overall risk:**
 - The Docker engine is old, but in this design only images we build ourselves (and scan) are installed, and nothing exposes the Docker API.
-- The practical risks are a malicious or compromised image, and DoS against services we've left on (HTTPS, SCP).
+- The practical risks are a malicious or compromised image, and DoS against services we've left on (SCP).
 
 ### Hardening for this lab switch
 
@@ -171,7 +171,7 @@ ip ssh server algorithm encryption aes256-gcm aes128-gcm aes256-ctr aes128-ctr
 ! Plan: upgrade 17.12.04 to 17.12.8 or later (check with the Cisco Software Checker first)
 ```
 
-These are **recommendations only**. Nothing was changed on the switch.
+**Applied on 2026-12-03:** `no ip http server` and `no ip http secure-server`, saved with `write memory`. Ports 80 and 443 closed a few seconds later. Everything else above is still only recommended.
 
 ## 5. Gaps
 

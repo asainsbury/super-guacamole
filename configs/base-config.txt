@@ -24,6 +24,10 @@ ip ssh version 2
 ip ssh rsa keypair-name SSH-KEY
 ip scp server enable
 !
+! Web UI not used: turn off the HTTP/HTTPS servers (CVE-2026-20004 exposure)
+no ip http server
+no ip http secure-server
+!
 line vty 0 15
  transport input ssh
  login local

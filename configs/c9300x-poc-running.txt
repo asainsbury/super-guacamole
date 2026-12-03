@@ -1,12 +1,12 @@
 ! Running config of the PoC switch c9300x-poc (C9300X-12Y, IOS-XE 17.12.04),
-! captured over SSH with image 2.1 running code bundle 1.0.1 (container/code tracks).
+! captured over SSH with image 2.1 running code bundle 1.0.2, web UI disabled.
 ! Sanitised: password hashes and certificate bodies removed.
 ! Not pasteable as-is: set the secrets by hand (see base-config.txt).
 !
 Building configuration...
-Current configuration : 9345 bytes
+Current configuration : 9351 bytes
 !
-! Last configuration change at 03:04:55 UTC Thu Dec 3 2026 by admin
+! Last configuration change at 03:24:16 UTC Thu Dec 3 2026 by admin
 !
 version 17.12
 service timestamps debug datetime msec
@@ -230,9 +230,9 @@ interface Vlan1
 !
 iox
 ip forward-protocol nd
-ip http server
+no ip http server
 ip http authentication local
-ip http secure-server
+no ip http secure-server
 ip ssh bulk-mode 131072
 ip ssh rsa keypair-name SSH-KEY
 ip scp server enable

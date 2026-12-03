@@ -5,7 +5,7 @@ A runbook for the `hello` app on the lab switch. It has **two tracks that move f
 | Track | What it is | Changes when | Shipped as | Version |
 |---|---|---|---|---|
 | **Container** | The runtime image: Alpine, BusyBox httpd, and the code loader | Security patches, runtime fixes (rarely) | IOx package `usbflash1:hello-alpine-<ver>.tar` | `VERSION` in `scripts/build-image.sh` (now 2.1) |
-| **Code** | The probe scripts and the endpoint list | Whenever the endpoints or the test logic change (often) | Bundle `code-<ver>.tgz` + `.sha256`, copied to the SSD share | `code/VERSION` (now 1.0.1) |
+| **Code** | The probe scripts and the endpoint list | Whenever the endpoints or the test logic change (often) | Bundle `code-<ver>.tgz` + `.sha256`, copied to the SSD share | `code/VERSION` (now 1.0.2) |
 
 Both tracks use `scp` only. Nothing on the switch pulls from the network.
 
@@ -20,8 +20,8 @@ Every procedure here was run against the lab switch on 2026-12-03, and the timin
  │   images/hello-alpine.tar  │            │                                                       │
  │ code/ ─build-code─▶        │   scp      │ usbflash1:iox_host_data_share/   (= /config, noexec)  │
  │   bundles/code-<v>.tgz     │──────────▶ │   bundles/code-<v>.tgz(.sha256)                       │
- │   code.version ───────────────────────▶ │   code.version            "1.0.1"                     │
- └────────────────────────────┘            │   releases/<v>/  current -> releases/1.0.1            │
+ │   code.version ───────────────────────▶ │   code.version            "1.0.2"                     │
+ └────────────────────────────┘            │   releases/<v>/  current -> releases/1.0.2            │
                                            │   state/  logs/loader.log  logs/probe.log             │
                                            │                                                       │
                                            │ container 192.168.100.20                              │
@@ -121,7 +121,7 @@ git add -A && git commit -m "code 1.0.2: <what changed>" && git push
 ```
 # name                type  target
 switch-gw             ping  192.168.100.1
-switch-https          tcp   192.168.100.1:443
+laptop                ping  192.168.100.10
 self-http             http  http://127.0.0.1:8000/
 ```
 
@@ -129,7 +129,7 @@ self-http             http  http://127.0.0.1:8000/
 - `tcp <host>:<port>`: TCP connect.
 - `http <url>`: HTTP GET; any 2xx or 3xx response counts as OK.
 - Each probe times out after 3 s (`PROBE_TIMEOUT`).
-- The status header shows which code version produced the results (`code=1.0.1`).
+- The status header shows which code version produced the results (`code=1.0.2`).
 
 ### Upload now, activate later (staged rollout)
 
@@ -257,6 +257,6 @@ The share, including the bundles, `code.version`, the releases and the logs, sur
   - Folders and files created from IOS-XE (`bundles/`, `code.version`) are read-only to the container.
   - Files the container creates (`releases/`, `logs/`, `state/`) can only be deleted from inside the container.
 - **Entrypoint quoting:** IOx wraps the image's start command in single quotes, so an inline `sh -c '…'` with its own quotes breaks. Always start from a script.
-- **Networking:** the container's IP must be in the Gi0/0 subnet. From the container, the switch's management IP answers ping and TCP 443, but not TCP 22.
+- **Networking:** the container's IP must be in the Gi0/0 subnet. From the container, the switch's management IP answers ping, but not TCP 22. TCP 443 answered too, until the web server was turned off (see [switch-capabilities.md](switch-capabilities.md)).
 - **Licence:** app hosting needs `network-advantage addon dna-advantage`. The usage must be reported to Cisco offline.
 - **Versions are never reused**, in either track. `build-code.sh` refuses to build a version that already has a bundle.
