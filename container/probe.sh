@@ -30,6 +30,9 @@ LAST_PULL=0
 now_cs() { awk '{printf "%d", $1*100}' /proc/uptime; }   # centiseconds since boot
 LOG_FILE="${LOG_FILE:-${CAF_APP_LOG_DIR:-/tmp}/probe.log}"
 LOG_MAX_BYTES="${LOG_MAX_BYTES:-1048576}"
+# The container must create the log dir itself: dirs made from IOS-XE on the
+# SSD share are owned by an unmapped uid and are read-only to the container.
+mkdir -p "$(dirname "$LOG_FILE")" 2>/dev/null
 log() { # stdout + $LOG_FILE (IOx log dir; export with 'app-hosting move appid X log to ...')
     line="$(date -u +%FT%TZ) $*"
     echo "$line"
