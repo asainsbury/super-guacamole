@@ -261,6 +261,28 @@ Entry-point : /bin/sh -c 'echo 'Hello, World from Alpine on a Catalyst 9300X'; e
   - `ping 192.168.100.20`: 0% loss, about 0.9 ms
   - `curl http://192.168.100.20:8000/` returned `HTTP/1.1 200 OK` with the "Hello, World" page
 
+### 13. Performance, mounts, git config and the operational model
+
+- Measured CPU, memory, disk and network inside the container. Results are in [performance.md](performance.md).
+- `scripts/app-exec.sh` runs commands in the container through `app-hosting connect appid hello session`. It has to answer BusyBox ash's terminal query (`ESC[6n`), and it detects when each command ends with an end marker rather than the prompt.
+- **Mounts:**
+  - `run-opts 1 "-v /vol/usb1/iox_host_data_share:/config"` works. `usbflash1:iox_host_data_share/` on IOS-XE is `/config` in the container.
+  - Files copied in with `scp` are visible straight away, and a changed page was served without a restart.
+  - The container's root user is remapped to host uid 1000000, so folders created from IOS-XE show up as owned by `nobody` and are read-only to the container.
+- **git:** the image now includes git. The laptop serves the repo with `git daemon`, and the container's clone onto the SSD share took 1.5 s.
+- **v1.2–1.4: endpoint prober.**
+  - The container probes `app-config/endpoints.conf` (ping, tcp, http) and serves the results at `:8000/status.txt`.
+  - The config is re-read every cycle. A change by git commit was live in 14 s; a change by scp push was live in 23 s.
+  - The probe log is written to the share so it can be copied off with `scp`.
+- **Lifecycle tested:**
+  - upgrade 1.1 → 1.2 → 1.3 → 1.4 (about 40 s each)
+  - rollback to 1.3 and back (36 s)
+  - stop 16 s, start 5 s
+  - destroy 37 s, then a rebuild from scratch in 22 s
+- `app-hosting move appid hello log to usbflash1:` exports IOx's own trace bundle (`ioxapplogs/*.bin.gz`), not the app's files.
+- The container can't reach the switch's own SSH port (TCP 22), although ping and TCP 443 work.
+- Old packages (1.0–1.2) were deleted from the SSD. 1.3 and 1.4 are kept. `write memory` was run.
+
 ## Lessons
 
 - Silence on the console doesn't mean the cable is broken: the switch may still be booting.
