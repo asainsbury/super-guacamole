@@ -33,6 +33,50 @@ scripts/console-probe.sh            # 9600, sends CR, prints reply
 scripts/console-probe.sh 115200     # another speed
 ```
 
+The probe script only holds the port for a few seconds. It fails with `Resource busy` while a `screen` session has the port open.
+
+## Driving a screen session from another terminal
+
+`screen -X` runs a screen command against a named session, whether it's attached or detached. Use this to send commands to the console, or read its output, without taking the port away from the session that has it open. Whatever you type this way also appears in that session's window.
+
+```sh
+screen -ls                                     # find the session id, e.g. 4477.ttys005...
+
+# type into the session
+screen -S 4477 -X stuff $'terminal length 0\r' # turn off --More-- paging first
+screen -S 4477 -X stuff $'show version\r'      # "stuff" types text; \r = Enter
+
+# read what is on screen
+screen -S 4477 -X hardcopy -h /tmp/screen.txt  # visible screen plus scrollback (-h)
+
+# or log everything from now on
+screen -S 4477 -X logfile /tmp/session.log
+screen -S 4477 -X logfile flush 1              # write to the file every second
+screen -S 4477 -X log on
+#   ... send commands with stuff ...
+screen -S 4477 -X log off
+```
+
+## Reattaching, and freeing a busy port
+
+Only one program can hold `/dev/cu.usbserial-1110` at a time. Closing the terminal window, or pressing Ctrl-A D, **detaches** a `screen` session. It doesn't close it, so the port stays open.
+
+So if a new `screen /dev/cu.usbserial-1110 9600` fails with `Resource busy` or `Cannot open line`, an old session usually still has the port.
+
+```sh
+screen -ls                     # sessions: Attached / Detached / Dead
+screen -r 4477                 # reattach to a detached session
+screen -d -r 4477              # take over a session attached in another terminal
+
+screen -X -S 4477 quit         # close the session; this releases the port
+screen -wipe                   # clear sessions marked "Dead"
+
+lsof /dev/cu.usbserial-1110    # anything else holding the port?
+kill <PID>                     # close it (kill -9 <PID> if it won't go)
+```
+
+Inside a session: **Ctrl-A D** detaches and leaves it running; **Ctrl-A K** then **Y** closes it.
+
 ## What happened (2026-12-03)
 
 ### 1. First cable: noise, no switch
@@ -260,6 +304,61 @@ Entry-point : /bin/sh -c 'echo 'Hello, World from Alpine on a Catalyst 9300X'; e
 - Test from the laptop:
   - `ping 192.168.100.20`: 0% loss, about 0.9 ms
   - `curl http://192.168.100.20:8000/` returned `HTTP/1.1 200 OK` with the "Hello, World" page
+
+### 13. Performance, mounts, git config and the operational model
+
+- Measured CPU, memory, disk and network inside the container. Results are in [performance.md](performance.md).
+- `scripts/app-exec.sh` runs commands in the container through `app-hosting connect appid hello session`. It has to answer BusyBox ash's terminal query (`ESC[6n`), and it detects when each command ends with an end marker rather than the prompt.
+- **Mounts:**
+  - `run-opts 1 "-v /vol/usb1/iox_host_data_share:/config"` works. `usbflash1:iox_host_data_share/` on IOS-XE is `/config` in the container.
+  - Files copied in with `scp` are visible straight away, and a changed page was served without a restart.
+  - The container's root user is remapped to host uid 1000000, so folders created from IOS-XE show up as owned by `nobody` and are read-only to the container.
+- **git:** the image now includes git. The laptop serves the repo with `git daemon`, and the container's clone onto the SSD share took 1.5 s.
+- **v1.2–1.4: endpoint prober.**
+  - The container probes `app-config/endpoints.conf` (ping, tcp, http) and serves the results at `:8000/status.txt`.
+  - The config is re-read every cycle. A change by git commit was live in 14 s; a change by scp push was live in 23 s.
+  - The probe log is written to the share so it can be copied off with `scp`.
+- **Lifecycle tested:**
+  - upgrade 1.1 → 1.2 → 1.3 → 1.4 (about 40 s each)
+  - rollback to 1.3 and back (36 s)
+  - stop 16 s, start 5 s
+  - destroy 37 s, then a rebuild from scratch in 22 s
+- `app-hosting move appid hello log to usbflash1:` exports IOx's own trace bundle (`ioxapplogs/*.bin.gz`), not the app's files.
+- The container can't reach the switch's own SSH port (TCP 22), although ping and TCP 443 work.
+- Old packages (1.0–1.2) were deleted from the SSD. 1.3 and 1.4 are kept. `write memory` was run.
+
+### 14. git daemon removed; separate container and code tracks
+
+- **Rolled back:** git mode, meaning the container pulling from `git daemon` on the laptop.
+  - Stopped the daemon and removed git from the image.
+  - Removed `run-opts 2` (the git environment variables).
+  - Deleted the container's git checkout and the old scp-mode `endpoints.conf` from the share.
+  - Removed the `www` test folder with `rmdir`. It asks two questions (a name, then `[confirm]`), and `switch-cmd.sh` needs an answer for each.
+- **New model:**
+  - The image (container track, 2.0+) is a runtime with a **code loader**.
+  - Code and endpoints (code track, 1.0.0+) are a versioned bundle copied with `scp` to `iox_host_data_share/bundles/`, plus a `code.version` file naming the version to run.
+  - The loader checks the bundle's SHA-256, unpacks it, swaps it in, health-checks it, and rolls back if it fails.
+  - See [operations.md](operations.md).
+- **Image 2.0 failed on the switch:** `last_event=code 1.0.0 rejected: worker exited within 5s`.
+  - Running it by hand gave `/bin/sh: /config/releases/1.0.0/run.sh: Permission denied`.
+  - `mount` showed `/dev/sdb1 on /config type ext4 (rw,…,nosuid,nodev,noexec,…)`: **the share is noexec**.
+  - It passed locally because the local test share wasn't noexec.
+- **Image 2.1 fixes it:**
+  - The loader copies each release to `/opt/code/<ver>`, in the container's own filesystem, and runs it from there.
+  - The smoke test now uses a noexec `/config`.
+  - A bad mark now includes the image version, so 1.0.0 was retried automatically after the upgrade.
+- **Results on the switch:**
+  - image 2.0 → 2.1 upgrade resumed code 1.0.0
+  - `ship-code.sh` 1.0.1: 16 s end to end, live 14 s after `code.version` changed
+  - `code-ctl.sh rollback` to 1.0.0: 16 s; forward to 1.0.1: 14 s
+- **Tested locally on the same image:**
+  - a bundle with a bad checksum is rejected and the current code keeps running
+  - a bundle whose `run.sh` exits is rolled back to the previous version
+  - a killed worker is restarted
+  - a container restart resumes the code
+- Image builds failed with `DNS: transient error` after the laptop moved to another Wi-Fi network. `colima restart` fixed it.
+- The SSD now holds only image 2.1. Code bundles 1.0.0 and 1.0.1 are in `bundles/`. `write memory` was run.
+- Switch show commands, available features, the Docker version (19.03.13-ce) and CVEs are documented separately in [switch-capabilities.md](switch-capabilities.md).
 
 ## Lessons
 
