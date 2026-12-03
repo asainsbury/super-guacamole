@@ -8,7 +8,7 @@ Commands marked **(verify)** were not found in the Cisco documents read for this
 
 | Risk | Why it matters | Check |
 |---|---|---|
-| **Licence** | Cisco states app hosting needs **DNA Advantage**. This switch has **dna-essentials**. | `show app-hosting infra` and `show license summary` after `iox`. If app hosting is refused, get a DNA Advantage licence and set `license boot level network-advantage addon dna-advantage` (needs a reload). |
+| **Licence** | **Confirmed enforced on 17.12.04:** install fails with `System license level expected: dna-advantage`. This switch has **dna-essentials**. | `show app-hosting infra` and `show license summary` after `iox`. If app hosting is refused, get a DNA Advantage licence and set `license boot level network-advantage addon dna-advantage` (needs a reload). |
 | **SSD required** | Internal `flash:` only hosts Cisco-signed apps. Third-party containers must run from the rear USB 3.0 SSD (`usbflash1:`). | `show inventory`, `dir usbflash1:` |
 | **Signature check** | Unsigned apps are refused while signature verification is on. | `show app-hosting infra`: `App signature verification: disabled` |
 | **Tar format** | Docker 25+ writes `docker save` tars in OCI layout (with `manifest.json`). IOx accepts `docker save` tars, but older IOx versions may not accept the OCI layout. | If install fails, see Troubleshooting. |
@@ -120,8 +120,7 @@ Allow unsigned third-party apps:
 
 ```
 configure terminal
- app-hosting ?                         ! (verify) find the signed-verification option
- no app-hosting signed-verification    ! (verify) exact form varies by release
+ no app-hosting signed-verification    ! confirmed on 17.12.04; already the default there
 end
 show app-hosting infra | include signature
 ```

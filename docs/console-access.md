@@ -154,6 +154,42 @@ scp -O images/hello-alpine.tar admin@192.168.100.1:usbflash1:hello-alpine.tar
 - `show iox-service`: CAF, IOxman and Dockerd are not running, because `iox` is not configured yet.
 - `show inventory` also lists a GLC-TE (copper 1000BASE-T SFP) in `Twe1/0/12`.
 
+### 9. IOx enabled, install blocked by licence
+
+- Commands were run over SSH with [`scripts/switch-cmd.sh`](../scripts/switch-cmd.sh) (password in `SWITCH_PASS`).
+- `show license summary`: `network-essentials` and `dna-essentials`, both IN USE.
+- `configure terminal` / `iox` / `end`.
+  - CAF, Dockerd and secure storage were Running within about 1 minute.
+  - IOxman took a few more minutes. Until then, `show app-hosting ...` returns "process ... not responding".
+- Log: `%IOX-3-IOX_DISK_MIGRATION: Migrating IOX from Bootflash to Harddisk`, then `IOX is ready`.
+- `show app-hosting infra`:
+  - IOX version 2.11.0.2
+  - `App signature verification: disabled` (this is the default, so no change was needed)
+  - CAF Health: Stable
+  - working directory `/vol/usb1/iox` (the SSD)
+  - AppGigabitEthernet1/0/1 and 1/0/2, both 10G internal
+  - CPU quota 25% / 7400 units
+- `app-hosting ?` in config mode lists `appid` and `signed-verification`. So the command to require signatures again is `app-hosting signed-verification`, and the `no` form turns it off.
+- App config, now in the running config (not saved):
+
+```
+app-hosting appid hello
+ app-vnic management guest-interface 0
+  guest-ipaddress 192.168.100.20 netmask 255.255.255.0
+ app-default-gateway 192.168.100.1 guest-interface 0
+```
+
+- `app-hosting install appid hello package usbflash1:hello-alpine.tar` **failed**:
+
+```
+%IOXCAF-6-INSTALL_MSG: ioxman: app-hosting: Failed to install hello:
+  System license level expected: dna-advantage
+  Cannot install app under current system license level
+```
+
+- Also logged: `%IOXN_APP-6-LICENCE_CHECK_INFO: Available license does not support NAT functionality`.
+- **Blocker:** third-party app hosting needs a **DNA Advantage** licence, and so needs Network Advantage as the base. This switch has DNA Essentials. Changing the licence level is a licensing and compliance decision and needs a reload.
+
 ## Lessons
 
 - Silence on the console doesn't mean the cable is broken: the switch may still be booting.
@@ -170,7 +206,8 @@ scp -O images/hello-alpine.tar admin@192.168.100.1:usbflash1:hello-alpine.tar
 - [x] Management port up, and SSH from the laptop to 192.168.100.1 working.
 - [x] Install the SSD: SSD-240G, ext pre-formatted.
 - [x] Upload `hello-alpine.tar` to `usbflash1:` (MD5 verified).
-- [ ] Confirm the C9300X can host apps on internal `flash:` (no SSD), or fit a Cisco SSD (e.g. SSD-120G) in the rear USB 3.0 port.
+- [x] IOx enabled; app-hosting infra healthy on the SSD; signature verification already off.
+- [ ] **Blocked:** install needs a DNA Advantage licence (switch has DNA Essentials). Decide how to licence, then `license boot level network-advantage addon dna-advantage` and reload.
 - [ ] `iox`, then `show app-hosting resource` / `show app-hosting infra`.
 - [ ] Set up networking for the container (AppGigabitEthernet or management interface).
 - [ ] Build the PoC image for amd64, install and start it.
