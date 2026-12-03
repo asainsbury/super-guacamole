@@ -1,0 +1,177 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 900" width="1200" height="900" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#1f2328">
+  <defs>
+    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#57606a"/>
+    </marker>
+    <marker id="ahb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#0969da"/>
+    </marker>
+    <marker id="ahg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#1a7f37"/>
+    </marker>
+    <style>
+      .box { fill: #ffffff; stroke: #57606a; stroke-width: 1.5; }
+      .inner { fill: #f6f8fa; stroke: #8c959f; stroke-width: 1; }
+      .proc { fill: #ffffff; stroke: #8c959f; stroke-width: 1; }
+      .h { font-weight: 600; font-size: 14px; }
+      .h2 { font-weight: 600; font-size: 12.5px; }
+      .s { font-size: 11px; fill: #424a53; }
+      .xs { font-size: 10px; fill: #57606a; }
+      .mono { font-family: Menlo, Consolas, monospace; font-size: 10.5px; }
+      .blue { fill: #0969da; }
+      .green { fill: #1a7f37; }
+      .cable { stroke: #57606a; stroke-width: 3; fill: none; }
+    </style>
+  </defs>
+
+  <rect x="0" y="0" width="1200" height="900" fill="#ffffff"/>
+  <text x="30" y="42" font-size="20" font-weight="600">super-guacamole lab: container PoC on a Catalyst 9300X</text>
+  <text x="30" y="64" class="s">Air-gapped lab bench. One laptop, one switch, two cables. Current state: image 2.1, code 1.0.1, switch HTTP/HTTPS left on as a probe target.</text>
+
+  <!-- ================= Laptop ================= -->
+  <rect class="box" x="30" y="90" width="320" height="650" rx="10"/>
+  <text x="48" y="118" class="h">Laptop · macOS (Apple silicon)</text>
+
+  <text x="48" y="150" class="h2">Repo working copy</text>
+  <text x="48" y="170" class="mono">container/  Dockerfile start.sh loader.sh</text>
+  <text x="48" y="186" class="mono">code/       VERSION run.sh probe.sh</text>
+  <text x="48" y="202" class="mono">            endpoints.conf</text>
+  <text x="48" y="218" class="mono">images/     hello-alpine.tar (+sums)</text>
+  <text x="48" y="234" class="mono">bundles/    code-&lt;ver&gt;.tgz (+sha256)</text>
+  <text x="48" y="250" class="mono">configs/ docs/ scripts/</text>
+
+  <text x="48" y="290" class="h2">Build and check</text>
+  <text x="48" y="309" class="s">Docker buildx on Colima → linux/amd64</text>
+  <text x="48" y="325" class="s">Alpine 3.24.4 pinned by digest + apk upgrade</text>
+  <text x="48" y="341" class="s">Smoke test with a noexec /config</text>
+  <text x="48" y="357" class="s">Trivy: build fails on any fixable CVE</text>
+
+  <text x="48" y="397" class="h2">Ship and operate (expect + SSH/SCP)</text>
+  <rect x="48" y="407" width="10" height="10" fill="#0969da"/>
+  <text x="64" y="416" class="s">build-image.sh · ship-image.sh · app-ctl.sh</text>
+  <rect x="48" y="425" width="10" height="10" fill="#1a7f37"/>
+  <text x="64" y="434" class="s">build-code.sh · ship-code.sh · code-ctl.sh</text>
+  <rect x="48" y="443" width="10" height="10" fill="#8c959f"/>
+  <text x="64" y="452" class="s">switch-cmd · switch-scp · switch-get · app-exec</text>
+
+  <text x="48" y="492" class="h2">Ports used</text>
+  <text x="48" y="511" class="s">en5 “USB 10/100/1000 LAN” = 192.168.100.10/24</text>
+  <text x="48" y="527" class="s">/dev/cu.usbserial-1110 (USB-to-serial)</text>
+
+  <text x="48" y="567" class="h2">Look at it</text>
+  <text x="48" y="586" class="mono">http://192.168.100.20:8000/status.txt</text>
+  <text x="48" y="602" class="mono">http://192.168.100.20:8000/loader.txt</text>
+  <text x="48" y="618" class="mono">screen /dev/cu.usbserial-1110 9600</text>
+
+  <!-- laptop port stubs -->
+  <rect x="343" y="243" width="14" height="14" fill="#57606a"/>
+  <rect x="343" y="673" width="14" height="14" fill="#57606a"/>
+
+  <!-- ================= GitHub ================= -->
+  <rect class="inner" x="30" y="800" width="320" height="64" rx="10"/>
+  <text x="48" y="826" class="h2">GitHub · asainsbury/super-guacamole</text>
+  <text x="48" y="846" class="s">Branch + PR into main. Never touches the lab.</text>
+  <line x1="190" y1="742" x2="190" y2="797" stroke="#57606a" stroke-width="1.5" stroke-dasharray="5 4" marker-start="url(#ah)" marker-end="url(#ah)"/>
+  <text x="200" y="774" class="xs">git push / pull (outside the lab)</text>
+
+  <!-- ================= Cables ================= -->
+  <line class="cable" x1="357" y1="250" x2="540" y2="250"/>
+  <text x="366" y="232" class="s" font-weight="600">Ethernet (copper)</text>
+  <text x="366" y="272" class="blue s">→ scp image tar</text>
+  <text x="366" y="288" class="green s">→ scp code bundle, pointer</text>
+  <text x="366" y="304" class="s">⇄ SSH CLI, HTTP status</text>
+
+  <line class="cable" x1="357" y1="680" x2="540" y2="680" stroke-dasharray="8 4"/>
+  <text x="366" y="662" class="s" font-weight="600">USB-to-RJ45 console</text>
+  <text x="366" y="702" class="s">9600 8N1 · out-of-band</text>
+  <text x="366" y="718" class="s">recovery and bring-up</text>
+
+  <!-- ================= Switch ================= -->
+  <rect class="box" x="520" y="90" width="650" height="680" rx="10"/>
+  <text x="538" y="118" class="h">Cisco Catalyst C9300X-12Y · IOS-XE 17.12.04</text>
+  <text x="538" y="136" class="s">Boot licence network-advantage + dna-advantage (needed for app hosting) · 4-core Xeon D, 16 GB DRAM</text>
+
+  <!-- Gi0/0 -->
+  <rect class="inner" x="540" y="205" width="140" height="100" rx="6"/>
+  <text x="550" y="225" class="h2">Gi0/0 (rear mgmt)</text>
+  <text x="550" y="242" class="s">vrf Mgmt-vrf</text>
+  <text x="550" y="258" class="s">192.168.100.1/24</text>
+  <text x="550" y="274" class="s">SSH · SCP server</text>
+  <text x="550" y="290" class="s">HTTP :80 · HTTPS :443</text>
+
+  <!-- bridge to container eth0 -->
+  <line x1="680" y1="262" x2="722" y2="262" stroke="#57606a" stroke-width="2"/>
+  <circle cx="722" cy="262" r="4" fill="#57606a"/>
+  <text x="548" y="324" class="xs">bridged to app eth0</text>
+  <text x="548" y="337" class="xs">(mgmt-bridge100)</text>
+
+  <!-- SCP path to SSD -->
+  <path d="M640,305 L640,350 M640,350 L640,612 L697,612" fill="none" stroke="#57606a" stroke-width="1.5" marker-end="url(#ah)"/>
+  <text x="548" y="440" class="xs">SCP writes</text>
+  <text x="548" y="453" class="xs">to usbflash1:</text>
+
+  <!-- Console -->
+  <rect class="inner" x="540" y="645" width="140" height="70" rx="6"/>
+  <text x="550" y="666" class="h2">CONSOLE (RJ45)</text>
+  <text x="550" y="683" class="s">9600 8N1</text>
+  <text x="550" y="699" class="s">full IOS-XE CLI</text>
+
+  <!-- IOx -->
+  <rect class="inner" x="700" y="152" width="450" height="350" rx="8"/>
+  <text x="714" y="173" class="h2">IOx 2.11 app hosting · CAF · IOxman · Docker 19.03.13-ce</text>
+  <text x="714" y="190" class="xs">user-ns remap: container root = host uid 1000000 · 2 vCPU / 8 GB pool for apps</text>
+
+  <!-- Container -->
+  <rect class="box" x="722" y="202" width="410" height="286" rx="8"/>
+  <text x="736" y="224" class="h2">app “hello” · image hello-alpine 2.1</text>
+  <text x="736" y="241" class="s">eth0 192.168.100.20/24 · gw .1 · 1 vCPU · 1.6 GB limit</text>
+
+  <rect class="proc" x="736" y="252" width="382" height="44" rx="5"/>
+  <text x="746" y="270" class="s" font-weight="600">BusyBox httpd :8000</text>
+  <text x="746" y="287" class="s">serves /www: index.html · status.txt · loader.txt</text>
+
+  <rect class="proc" x="736" y="304" width="382" height="86" rx="5" stroke="#1a7f37"/>
+  <text x="746" y="322" class="s" font-weight="600">loader.sh  (code-track supervisor, started by start.sh)</text>
+  <text x="746" y="339" class="s">every 10 s: read /config/code.version, verify sha256</text>
+  <text x="746" y="355" class="s">unpack → releases/&lt;v&gt; · stage → /opt/code/&lt;v&gt; (exec)</text>
+  <text x="746" y="371" class="s">swap worker · 5 s health grace · rollback + mark bad</text>
+  <text x="746" y="386" class="xs">restarts httpd and the worker if they die</text>
+
+  <rect class="proc" x="736" y="398" width="382" height="78" rx="5" stroke="#1a7f37"/>
+  <text x="746" y="416" class="s" font-weight="600">worker: run.sh → probe.sh loop · code 1.0.1</text>
+  <text x="746" y="433" class="s">switch-gw ping · switch-https tcp :443 · laptop ping</text>
+  <text x="746" y="449" class="s">self-http · unreachable-demo .99:80 (FAIL on purpose)</text>
+  <text x="746" y="466" class="xs">writes /www/status.txt and /config/logs/probe.log</text>
+
+  <!-- mount -->
+  <line x1="1100" y1="538" x2="1100" y2="491" stroke="#1a7f37" stroke-width="2" marker-end="url(#ahg)"/>
+  <text x="808" y="524" class="xs">-v /vol/usb1/iox_host_data_share:/config  (read-write, noexec)</text>
+
+  <!-- SSD -->
+  <rect class="inner" x="700" y="540" width="450" height="210" rx="8"/>
+  <text x="714" y="562" class="h2">SSD-240G · usbflash1:  (225 GB usable by IOx)</text>
+
+  <rect x="714" y="574" width="10" height="10" fill="#0969da"/>
+  <text x="730" y="583" class="mono">hello-alpine-&lt;ver&gt;.tar</text>
+  <text x="900" y="583" class="xs">→ app-hosting install / upgrade</text>
+
+  <text x="714" y="609" class="mono" font-weight="600">iox_host_data_share/</text>
+  <text x="900" y="609" class="xs">= /config in the container</text>
+  <rect x="728" y="619" width="10" height="10" fill="#1a7f37"/>
+  <text x="744" y="628" class="mono">bundles/code-&lt;ver&gt;.tgz + .sha256</text>
+  <rect x="728" y="637" width="10" height="10" fill="#1a7f37"/>
+  <text x="744" y="646" class="mono">code.version</text>
+  <text x="900" y="646" class="xs">pointer: which code to run</text>
+  <text x="744" y="664" class="mono">releases/&lt;ver&gt;/  state/</text>
+  <text x="900" y="664" class="xs">owned by the loader</text>
+  <text x="744" y="682" class="mono">logs/loader.log  logs/probe.log</text>
+  <text x="714" y="712" class="xs">Files IOS-XE creates are read-only to the container; files the</text>
+  <text x="714" y="726" class="xs">container creates can only be deleted from inside it.</text>
+
+  <!-- ================= Legend ================= -->
+  <rect class="inner" x="520" y="800" width="650" height="64" rx="10"/>
+  <rect x="538" y="815" width="12" height="12" fill="#0969da"/>
+  <text x="558" y="825" class="s"><tspan font-weight="600">Container track</tspan> · runtime image, shipped rarely · upgrade ≈ 40 s, app restarts</text>
+  <rect x="538" y="839" width="12" height="12" fill="#1a7f37"/>
+  <text x="558" y="849" class="s"><tspan font-weight="600">Code track</tspan> · probe code + endpoints, shipped often · hot swap ≈ 15 s, auto-rollback</text>
+</svg>
