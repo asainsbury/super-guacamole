@@ -3,18 +3,18 @@
 # and export it as a docker-save tar for `app-hosting install`.
 #
 # Needs: docker + buildx plugin (Colima is fine on Apple silicon), trivy, curl.
-# Usage: scripts/build.sh            (VERSION=1.2 scripts/build.sh to bump)
+# Usage: scripts/build.sh            (VERSION=1.4 scripts/build.sh to bump)
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-VERSION="${VERSION:-1.1}"
+VERSION="${VERSION:-1.3}"
 IMAGE="hello-alpine:$VERSION"
 PLATFORM="linux/amd64"
 OUT="images/hello-alpine.tar"
 
 echo "==> Building $IMAGE for $PLATFORM"
-docker buildx build --platform "$PLATFORM" --provenance=false --sbom=false --load -t "$IMAGE" container/
+docker buildx build --platform "$PLATFORM" --provenance=false --sbom=false --build-arg APP_VERSION="$VERSION" --load -t "$IMAGE" container/
 
 echo "==> Checking architecture"
 ARCH=$(docker image inspect "$IMAGE" --format '{{.Architecture}}')
@@ -26,6 +26,8 @@ trap 'docker rm -f "$CID" >/dev/null 2>&1 || true' EXIT
 for i in $(seq 1 20); do curl -fsS http://localhost:18000/ 2>/dev/null | grep -q "Hello, World" && break; sleep 1; done
 curl -fsS http://localhost:18000/ | grep -q "Hello, World"
 docker logs "$CID" 2>&1 | grep -q "Hello, World"
+for i in $(seq 1 45); do curl -fsS http://localhost:18000/status.txt 2>/dev/null | grep -q "self-http .* OK" && break; sleep 1; done
+curl -fsS http://localhost:18000/status.txt | grep -q "self-http .* OK"
 echo "    ok"
 
 echo "==> Vulnerability scan (fails on any vulnerability with a fix available)"
