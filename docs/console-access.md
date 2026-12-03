@@ -137,6 +137,23 @@ screen -S 4477 -X log off
   - `ssh admin@192.168.100.1` with password login works (ran `show clock`).
 - The switch clock isn't synced (`*` before the time, UTC). Set NTP or the clock later if log timestamps matter.
 
+### 8. SSD installed and image uploaded
+
+- Powered off the switch, fitted the SSD in the rear USB 3.0 slot, and powered back on. SSH was reachable about 2–3 minutes after power-on.
+- `show inventory`: `NAME: "usbflash1", DESCR: "usbflash1-1"`, `PID: SSD-240G`, `SN: STP263110RJ`.
+- `show file systems`: `usbflash1:` is 236 GB, with 224 GB free.
+- `dir usbflash1:` lists only `lost+found`, which is what an ext filesystem creates. So the drive came pre-formatted, and **no format was needed**.
+- Copied the image from the laptop:
+
+```sh
+scp -O images/hello-alpine.tar admin@192.168.100.1:usbflash1:hello-alpine.tar
+```
+
+  The 7 MB file took under a second.
+- `verify /md5 usbflash1:hello-alpine.tar` returned `9471d8ed5ae19639b1c0ff5c662796ea`, which matches `images/hello-alpine.tar.md5`.
+- `show iox-service`: CAF, IOxman and Dockerd are not running, because `iox` is not configured yet.
+- `show inventory` also lists a GLC-TE (copper 1000BASE-T SFP) in `Twe1/0/12`.
+
 ## Lessons
 
 - Silence on the console doesn't mean the cable is broken: the switch may still be booting.
@@ -151,7 +168,8 @@ screen -S 4477 -X log off
 - [x] `show version`: 17.12.04, new enough for app hosting.
 - [x] `show inventory`: no SSD fitted.
 - [x] Management port up, and SSH from the laptop to 192.168.100.1 working.
-- [ ] Install the SSD (see [deploy-guide.md](deploy-guide.md)).
+- [x] Install the SSD: SSD-240G, ext pre-formatted.
+- [x] Upload `hello-alpine.tar` to `usbflash1:` (MD5 verified).
 - [ ] Confirm the C9300X can host apps on internal `flash:` (no SSD), or fit a Cisco SSD (e.g. SSD-120G) in the rear USB 3.0 port.
 - [ ] `iox`, then `show app-hosting resource` / `show app-hosting infra`.
 - [ ] Set up networking for the container (AppGigabitEthernet or management interface).
