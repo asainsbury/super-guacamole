@@ -1,0 +1,138 @@
+# Console access log: Catalyst 9300 over USB serial
+
+A record of how console access to the PoC switch was set up and tested from a macOS laptop.
+
+## Setup
+
+| Item | Value |
+|---|---|
+| Laptop | macOS, USB-to-RJ45 (RS232) console cable |
+| Serial device | `/dev/cu.usbserial-1110` |
+| Switch port | RJ45 **CONSOLE** port (rear panel) |
+| Line settings | 9600 baud, 8 data bits, no parity, 1 stop bit, no flow control |
+| Switch model | C9300X-12Y |
+| Serial number | FVH2851LB2H |
+| Base MAC | 74:e2:e7:78:4c:80 |
+| Memory | 16 GB RAM, ~11 GB flash |
+
+## Connecting by hand
+
+```sh
+screen /dev/cu.usbserial-1110 9600
+```
+
+- Press Enter to get a prompt.
+- To quit: **Ctrl-A**, then **K**, then **Y**.
+- If the port is busy: `screen -ls`, then `screen -X -S <id> quit`.
+- Only one program can use the port at a time.
+
+To check without interacting, use the probe script:
+
+```sh
+scripts/console-probe.sh            # 9600, sends CR, prints reply
+scripts/console-probe.sh 115200     # another speed
+```
+
+## What happened (2026-12-03)
+
+### 1. First cable: noise, no switch
+
+- Device: `/dev/cu.usbserial-A5069RR4` (FTDI-style adapter).
+- Tried 9600, 19200, 38400, 57600 and 115200 baud.
+- Every speed returned a constant stream of `0xFF` bytes plus our own CRs echoed.
+- Getting the same junk at every speed means the problem was physical (pinout or port), not the speed setting.
+- The cable was replaced.
+
+### 2. Second cable: input echoed back, no CLI
+
+- Device: `/dev/cu.usbserial-1110`.
+- Everything sent (CR, `?`) came back word for word, with no Cisco output.
+- With the RJ45 end unplugged there was no echo. So the cable was fine and the loop was at the switch end.
+- Cause: the cable was in an **Ethernet port** (likely management Gi0/0), not CONSOLE.
+  - A console cable's transmit and receive wires land on pins 3 and 6.
+  - In an Ethernet port, pins 3 and 6 are joined through the port's transformer, so whatever is sent is reflected straight back.
+- **Fix:** move the cable to the port labelled CONSOLE.
+
+### 3. Console port: switch booting
+
+- Right after the move there was silence: the switch was still booting.
+- A speed scan picked up junk at 38400 and 57600, which is what 9600-baud text looks like when read at a higher speed.
+- Listening at 9600 showed the end of the boot output:
+
+```
+Model Number                       : C9300X-12Y
+System Serial Number               : FVH2851LB2H
+No startup-config, starting autoinstall/pnp/ztp...
+Autoinstall will terminate if any input is detected on console
+         --- System Configuration Dialog ---
+Would you like to enter the initial configuration dialog? [yes/no]:
+%IOX-3-IOX_RESTARTABITLITY: R0/0: run_ioxn_caf: Stack is in N+1 mode, disabling sync for IOx restartability
+```
+
+- Result: **console access confirmed working.**
+- The switch has no startup config (factory fresh).
+- IOx is present.
+
+### 4. Setup dialog skipped
+
+- Answered `no` to the initial configuration dialog. This stops autoinstall, PnP and ZTP (automatic provisioning).
+- IOS-XE then required an **enable secret** before giving a prompt:
+  - 10–32 characters
+  - at least one uppercase letter, one lowercase letter and one digit
+  - must not contain "cisco"
+- Entered the enable secret, then confirmed it. The secret is not recorded in this repo.
+- At the save menu, chose **[2] Save this configuration to nvram and exit**, so it survives a reboot.
+- The switch then showed `Switch>`. IOx was stopped once the setup dialog ended:
+  `IOX DOWN COMPLETE`, `Guestshell destroyed`.
+
+### 5. Port shared with an operator `screen` session
+
+- The operator opened `screen /dev/cu.usbserial-1110 9600` while the probe script was running.
+- With two programs reading one port, each got only some of the characters. That's why the save output came out jumbled.
+- A second open of the port then failed with `Resource busy`.
+- Instead of closing the operator's session, commands were sent through it from the laptop:
+
+```sh
+screen -ls                                         # find the session, e.g. 4477.ttys005...
+screen -S 4477 -X stuff $'show clock\r'            # type into the session
+screen -S 4477 -X hardcopy -h /path/screen.txt     # save what is on screen
+screen -S 4477 -X logfile /path/session.log        # or log everything to a file
+screen -S 4477 -X log on                           #   ... run commands ...
+screen -S 4477 -X log off
+```
+
+- `enable` with the new secret worked (prompt `Switch#`).
+- Turned off paging with `terminal length 0`.
+
+### 6. Switch facts (`show version`, `show inventory`, `show file systems`)
+
+| Item | Value |
+|---|---|
+| IOS-XE | **17.12.04** (Dublin), INSTALL mode, `flash:packages.conf` |
+| ROMMON | 17.12.1r |
+| Licence | network-essentials + dna-essentials |
+| Ports | 8× 10G, 20× 25G, 2× 100G |
+| PSU | PWR-C1-715WAC-P (A only) |
+| Flash | `flash:` 11.3 GB, 9.4 GB free |
+| SSD | **None**: `usbflash1:` doesn't exist, and `show inventory` lists no SSD |
+
+`show platform software iox`: IOx (CAF), IOxman and Dockerd are **not running**. Libvirtd is running.
+
+## Lessons
+
+- Silence on the console doesn't mean the cable is broken: the switch may still be booting.
+- Wait for the SYST LED to turn solid green.
+- Your own input echoed back with no CLI output means you're in an Ethernet port, not CONSOLE.
+- Junk at every speed points to a cable or pinout problem. Junk at only some speeds means the speed is wrong.
+- If the USB mini-B console port on the front panel is connected, the RJ45 console is turned off.
+
+## Next steps
+
+- [x] Set the enable secret (saved to nvram).
+- [x] `show version`: 17.12.04, new enough for app hosting.
+- [x] `show inventory`: no SSD fitted.
+- [ ] Confirm the C9300X can host apps on internal `flash:` (no SSD), or fit a Cisco SSD (e.g. SSD-120G) in the rear USB 3.0 port.
+- [ ] `iox`, then `show app-hosting resource` / `show app-hosting infra`.
+- [ ] Set up networking for the container (AppGigabitEthernet or management interface).
+- [ ] Build the PoC image for amd64, install and start it.
+- [ ] Don't keep a single program holding the console port; use `screen -X` to share one session.
