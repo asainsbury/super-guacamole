@@ -3,12 +3,13 @@
 # and export it as a docker-save tar for `app-hosting install`.
 #
 # Needs: docker + buildx plugin (Colima is fine on Apple silicon), trivy, curl.
-# Usage: scripts/build.sh
+# Usage: scripts/build.sh            (VERSION=1.2 scripts/build.sh to bump)
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-IMAGE="hello-alpine:1.0"
+VERSION="${VERSION:-1.1}"
+IMAGE="hello-alpine:$VERSION"
 PLATFORM="linux/amd64"
 OUT="images/hello-alpine.tar"
 
