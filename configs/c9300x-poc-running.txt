@@ -1,12 +1,12 @@
 ! Running config of the PoC switch c9300x-poc (C9300X-12Y, IOS-XE 17.12.04),
-! captured over SSH after the hello container was deployed and running.
+! captured over SSH with image 2.1 running code bundle 1.0.1 (container/code tracks).
 ! Sanitised: password hashes and certificate bodies removed.
 ! Not pasteable as-is: set the secrets by hand (see base-config.txt).
 !
 Building configuration...
-Current configuration : 9259 bytes
+Current configuration : 9345 bytes
 !
-! Last configuration change at 00:56:09 UTC Thu Dec 3 2026
+! Last configuration change at 03:04:55 UTC Thu Dec 3 2026 by admin
 !
 version 17.12
 service timestamps debug datetime msec
@@ -269,4 +269,6 @@ app-hosting appid hello
  app-vnic management guest-interface 0
   guest-ipaddress 192.168.100.20 netmask 255.255.255.0
  app-default-gateway 192.168.100.1 guest-interface 0
+ app-resource docker
+  run-opts 1 "-v /vol/usb1/iox_host_data_share:/config"
 end
