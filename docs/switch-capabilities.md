@@ -173,10 +173,68 @@ ip ssh server algorithm encryption aes256-gcm aes128-gcm aes256-ctr aes128-ctr
 
 These are **recommendations only**. Nothing was changed on the switch.
 
-## 5. Gaps
+## 5. High availability and app recovery
+
+Docker on the switch has no HA of its own: there's no Swarm and no clustering. The **HA** service in `show iox-service` is IOx's own app sync, which works with the switch's active/standby redundancy.
+
+### State on this switch (2026-12-03)
+
+| Command | Result | Meaning |
+|---|---|---|
+| `show iox-service` | `IOx service (HA): Running`, `Sync Status: Disabled` | The HA service is up, but has no peer to sync to |
+| `show app-hosting debug caf` | `hasync-service false` | CAF's app-sync service is off |
+| `show redundancy states` | `my state = ACTIVE`, `peer state = DISABLED`, `Mode = Simplex`, operational `Non-redundant` (configured `sso`) | A single supervisor |
+| `show switch` | One member, switch 1, Active, Ready | A standalone switch, not a stack |
+
+### How IOx HA is meant to work
+
+This needs a stack (StackWise) or StackWise Virtual pair:
+
+1. The active member runs the app. IOx syncs it to the standby, and `Sync Status` becomes Enabled.
+2. On a switchover, the new active **restarts** the app from its synced copy. This is a cold start, not a live migration.
+
+Cisco's 17.12 HA details weren't found, so these points are **unverified**:
+
+- A forum answer says the standby must have its own IOx-compatible SSD.
+- It isn't clear whether the `iox_host_data_share` contents (our code bundles, `code.version` and logs) are synced. If they aren't, the loader on the new active has no code to run. Check this before relying on HA.
+
+Cisco's xFSU guide also warns that app hosting may not restart automatically after an Extended Fast Software Upgrade. Recovery may need IOx turned off and on, then the app reinstalled.
+
+### Measured: recovery when the container's main process exits
+
+**Test (2026-12-03):**
+
+1. Sent SIGTERM to PID 1 (`loader.sh`) with `scripts/app-ctl.sh exec 'kill -TERM 1'`. The loader stops its worker and exits 0. SIGKILL can't be tested from inside: the kernel ignores signals to a namespace's PID 1 unless it handles them.
+2. Polled `show app-hosting list` and `loader.txt` every 5 s.
+
+| Time after the kill | IOx state | Status page |
+|---|---|---|
+| 0–1 s | RUNNING | up |
+| ~8 s to ~42 s | **STOPPED** | down |
+| ~51 s | **RUNNING** (restarted by IOx, no command sent) | up, `last_event=resumed code 1.0.1` |
+
+**Findings:**
+
+- IOx restarts a container whose main process exits, after about **45 s**.
+- The restart **writes no syslog message**. There's no `%IM-6-STOP_MSG` or `START_MSG`, unlike a CLI stop/start, so watch `show app-hosting list` or the status page instead.
+- The loader came back on the same code version, with no action needed.
+- Only a clean exit (code 0) was tested. A non-zero exit or an out-of-memory kill weren't tested.
+
+### Recovery layers on a single switch
+
+| Failure | What recovers it | Time |
+|---|---|---|
+| Probe worker or httpd dies | `loader.sh` restarts it | ≤ 10 s |
+| New code fails its health check | `loader.sh` rolls back and marks the version bad | about 15 s |
+| Container main process exits | IOx restarts the container | about 45 s |
+| Switch reload or power cycle | IOx starts the app at boot (state is saved) | about 2–3 min after SSH is up |
+| Switch hardware failure | Nothing, on a single switch. Would need a stack with IOx HA (see above) | — |
+
+## 6. Gaps
 
 - The `cisco-sa-scp-dos` and September 2026 IOS-XE advisories couldn't be read in full, so their 17.12.4 status is unconfirmed.
 - runc and containerd versions inside IOx aren't shown by any `show` command.
+- IOx HA on a stack couldn't be tested: there's only one switch. It isn't known whether the share data is synced to the standby.
 - `show gnmi-yang state` and `show telemetry ietf subscription all` reply "process ... not responding". That's expected while those features are off.
 
 ## Sources
@@ -192,3 +250,4 @@ These are **recommendations only**. Nothing was changed on the switch.
 - Cisco, [IOx command injection (cisco-sa-iox-8whGn5dL)](https://www.cisco.com/c/en/us/support/docs/csa/cisco-sa-iox-8whGn5dL.html); [NVD CVE-2023-20076](https://nvd.nist.gov/vuln/detail/CVE-2023-20076); [IOx privilege escalation CSAF](https://www.cisco.com/.well-known/csaf/2023/cisco-sa-iox-priv-escalate-xg8zkypk.json)
 - Docker, [Security advisory: AuthZ plugin bypass (CVE-2024-41110)](https://www.docker.com/blog/docker-security-advisory-docker-engine-authz-plugin); [Docker 19.03 release notes](https://docs.docker.com/engine/release-notes/19.03); [NVD CVE-2021-41091](https://nvd.nist.gov/vuln/detail/CVE-2021-41091); [NVD CVE-2020-15257](https://nvd.nist.gov/vuln/detail/CVE-2020-15257); [Red Hat RHSB-2024-001 runc (CVE-2024-21626)](https://access.redhat.com/security/vulnerabilities/RHSB-2024-001)
 - Cisco, [Software Checker](https://sec.cloudapps.cisco.com/security/center/softwarechecker.x)
+- HA: Cisco, [Extended Fast Software Upgrade on Catalyst 9300 (PDF)](https://www.Cisco.com/c/en/us/support/docs/switches/catalyst-9300-series-switches/216837-extended-fast-software-upgrade-on-cataly.pdf); Cisco Community, [app-hosting start changes the container to STOPPED](https://community.cisco.com/t5/switching/app-hosting-start-command-changes-status-of-container-to-stopped/m-p/5298273) (forum answer on standby SSDs and sync state; unverified)
