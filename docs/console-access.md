@@ -33,6 +33,50 @@ scripts/console-probe.sh            # 9600, sends CR, prints reply
 scripts/console-probe.sh 115200     # another speed
 ```
 
+The probe script only holds the port for a few seconds. It fails with `Resource busy` while a `screen` session has the port open.
+
+## Driving a screen session from another terminal
+
+`screen -X` runs a screen command against a named session, whether it's attached or detached. Use this to send commands to the console, or read its output, without taking the port away from the session that has it open. Whatever you type this way also appears in that session's window.
+
+```sh
+screen -ls                                     # find the session id, e.g. 4477.ttys005...
+
+# type into the session
+screen -S 4477 -X stuff $'terminal length 0\r' # turn off --More-- paging first
+screen -S 4477 -X stuff $'show version\r'      # "stuff" types text; \r = Enter
+
+# read what is on screen
+screen -S 4477 -X hardcopy -h /tmp/screen.txt  # visible screen plus scrollback (-h)
+
+# or log everything from now on
+screen -S 4477 -X logfile /tmp/session.log
+screen -S 4477 -X logfile flush 1              # write to the file every second
+screen -S 4477 -X log on
+#   ... send commands with stuff ...
+screen -S 4477 -X log off
+```
+
+## Reattaching, and freeing a busy port
+
+Only one program can hold `/dev/cu.usbserial-1110` at a time. Closing the terminal window, or pressing Ctrl-A D, **detaches** a `screen` session. It doesn't close it, so the port stays open.
+
+So if a new `screen /dev/cu.usbserial-1110 9600` fails with `Resource busy` or `Cannot open line`, an old session usually still has the port.
+
+```sh
+screen -ls                     # sessions: Attached / Detached / Dead
+screen -r 4477                 # reattach to a detached session
+screen -d -r 4477              # take over a session attached in another terminal
+
+screen -X -S 4477 quit         # close the session; this releases the port
+screen -wipe                   # clear sessions marked "Dead"
+
+lsof /dev/cu.usbserial-1110    # anything else holding the port?
+kill <PID>                     # close it (kill -9 <PID> if it won't go)
+```
+
+Inside a session: **Ctrl-A D** detaches and leaves it running; **Ctrl-A K** then **Y** closes it.
+
 ## What happened (2026-12-03)
 
 ### 1. First cable: noise, no switch
