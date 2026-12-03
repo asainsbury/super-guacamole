@@ -1,0 +1,32 @@
+! Base config for the Catalyst 9300X PoC switch.
+! Enables SSH and SCP over the rear copper management port (Gi0/0, Mgmt-vrf).
+! Paste in global config mode (configure terminal) on the console.
+!
+! Addressing plan (laptop directly cabled to Gi0/0):
+!   Switch Gi0/0     192.168.100.1/24
+!   Laptop           192.168.100.10/24
+!   Container hello  192.168.100.20/24
+!
+! Replace <ADMIN-PASSWORD> before pasting. Do not commit real passwords.
+!
+hostname c9300x-poc
+ip domain name poc.lab
+!
+username admin privilege 15 secret <ADMIN-PASSWORD>
+!
+interface GigabitEthernet0/0
+ vrf forwarding Mgmt-vrf
+ ip address 192.168.100.1 255.255.255.0
+ no shutdown
+!
+crypto key generate rsa general-keys modulus 2048 label SSH-KEY
+ip ssh version 2
+ip ssh rsa keypair-name SSH-KEY
+ip scp server enable
+!
+line vty 0 15
+ transport input ssh
+ login local
+!
+end
+write memory
