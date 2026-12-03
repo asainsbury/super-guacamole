@@ -26,7 +26,7 @@
 
   <rect x="0" y="0" width="1200" height="900" fill="#ffffff"/>
   <text x="30" y="42" font-size="20" font-weight="600">super-guacamole lab: container PoC on a Catalyst 9300X</text>
-  <text x="30" y="64" class="s">Air-gapped lab bench. One laptop, one switch, two cables. Current state: image 2.1, code 1.0.1, switch HTTP/HTTPS left on as a probe target.</text>
+  <text x="30" y="64" class="s">Air-gapped lab bench. One laptop, one switch, two cables. Current state: image 2.2, code 1.0.1, switch HTTP/HTTPS left on as a probe target.</text>
 
   <!-- ================= Laptop ================= -->
   <rect class="box" x="30" y="90" width="320" height="650" rx="10"/>
@@ -62,6 +62,8 @@
   <text x="48" y="586" class="mono">http://192.168.100.20:8000/status.txt</text>
   <text x="48" y="602" class="mono">http://192.168.100.20:8000/loader.txt</text>
   <text x="48" y="618" class="mono">screen /dev/cu.usbserial-1110 9600</text>
+  <text x="48" y="634" class="mono">lab-logs/syslog.log  ◀ udp/5514</text>
+  <text x="48" y="650" class="xs">syslog from the switch and the loader (syslog-collector.sh)</text>
 
   <!-- laptop port stubs -->
   <rect x="343" y="243" width="14" height="14" fill="#57606a"/>
@@ -80,6 +82,7 @@
   <text x="366" y="272" class="blue s">→ scp image tar</text>
   <text x="366" y="288" class="green s">→ scp code bundle, pointer</text>
   <text x="366" y="304" class="s">⇄ SSH CLI, HTTP status</text>
+  <text x="366" y="320" class="s">← syslog udp/5514</text>
 
   <line class="cable" x1="357" y1="680" x2="540" y2="680" stroke-dasharray="8 4"/>
   <text x="366" y="662" class="s" font-weight="600">USB-to-RJ45 console</text>
@@ -123,7 +126,7 @@
 
   <!-- Container -->
   <rect class="box" x="722" y="202" width="410" height="286" rx="8"/>
-  <text x="736" y="224" class="h2">app “hello” · image hello-alpine 2.1</text>
+  <text x="736" y="224" class="h2">app “hello” · image hello-alpine 2.2</text>
   <text x="736" y="241" class="s">eth0 192.168.100.20/24 · gw .1 · 1 vCPU · 1.6 GB limit</text>
 
   <rect class="proc" x="736" y="252" width="382" height="44" rx="5"/>
@@ -135,7 +138,7 @@
   <text x="746" y="339" class="s">every 10 s: read /config/code.version, verify sha256</text>
   <text x="746" y="355" class="s">unpack → releases/&lt;v&gt; · stage → /opt/code/&lt;v&gt; (exec)</text>
   <text x="746" y="371" class="s">swap worker · 5 s health grace · rollback + mark bad</text>
-  <text x="746" y="386" class="xs">restarts httpd and the worker if they die</text>
+  <text x="746" y="386" class="xs">restarts httpd/worker · events → events.log + syslog</text>
 
   <rect class="proc" x="736" y="398" width="382" height="78" rx="5" stroke="#1a7f37"/>
   <text x="746" y="416" class="s" font-weight="600">worker: run.sh → probe.sh loop · code 1.0.1</text>
@@ -164,7 +167,7 @@
   <text x="900" y="646" class="xs">pointer: which code to run</text>
   <text x="744" y="664" class="mono">releases/&lt;ver&gt;/  state/</text>
   <text x="900" y="664" class="xs">owned by the loader</text>
-  <text x="744" y="682" class="mono">logs/loader.log  logs/probe.log</text>
+  <text x="744" y="682" class="mono">logs/events.log loader.log probe.log</text>
   <text x="714" y="712" class="xs">Files IOS-XE creates are read-only to the container; files the</text>
   <text x="714" y="726" class="xs">container creates can only be deleted from inside it.</text>
 

@@ -7,7 +7,7 @@ It ships on **two tracks that move forward separately**:
 - **Container track:** the runtime image (Alpine, httpd, and a code loader). Shipped as an IOx package and upgraded rarely.
 - **Code track:** the probe scripts and the endpoint list. Shipped as a versioned bundle with `scp` to the SSD share. The loader in the running container checks it, swaps it in with no restart, and rolls it back if it fails.
 
-**Start here:** [docs/lab-overview.md](docs/lab-overview.md) (overview + lab diagram) · [docs/operations.md](docs/operations.md) (runbook) · [docs/performance.md](docs/performance.md) (performance) · [docs/switch-capabilities.md](docs/switch-capabilities.md) (show commands, features, CVEs)
+**Start here:** [docs/lab-overview.md](docs/lab-overview.md) (overview + lab diagram) · [docs/operations.md](docs/operations.md) (runbook) · [docs/stability-and-logging.md](docs/stability-and-logging.md) (logging, power-cut tests) · [docs/performance.md](docs/performance.md) (performance) · [docs/switch-capabilities.md](docs/switch-capabilities.md) (show commands, features, CVEs)
 
 ## Lab diagram
 
@@ -43,6 +43,9 @@ scripts/code-ctl.sh status | rollback
 # container track: runtime patch
 VERSION=2.2 scripts/build-image.sh && scripts/ship-image.sh
 scripts/app-ctl.sh status | stop | start | rollback 2.1
+
+# every session: logs and clock
+scripts/syslog-collector.sh start && scripts/clock-sync.sh
 ```
 
 ## Layout
@@ -59,10 +62,13 @@ scripts/app-ctl.sh status | stop | start | rollback 2.1
 | `scripts/switch-cmd.sh`, `app-exec.sh`, `switch-scp.sh`, `switch-get.sh` | both | Run switch commands, run container commands, copy files to and from the switch |
 | `configs/base-config.txt`, `configs/c9300x-poc-running.txt` | switch | Base config (management IP, SSH, SCP); sanitised running config |
 | `scripts/console-probe.sh` | switch | Send a line to the serial console and print the reply |
+| `configs/switch-logging.cfg`, `scripts/switch-apply.sh` | switch | Persistent and remote syslog, EEM app watchdog; applied and saved by `switch-apply.sh` |
+| `scripts/syslog-collector.sh`, `scripts/clock-sync.sh` | both | Laptop syslog collector (udp/5514 → `lab-logs/`); set the switch clock from the laptop |
 | `docs/lab-overview.md`, `lab-diagram.svg` | | One-page overview of the solution, with the lab diagram |
 | `docs/deploy-guide.md` | | First-time setup: SSD, laptop connection, licence, IOx |
 | `docs/operations.md` | | Runbook for both tracks |
 | `docs/performance.md` | | Datasheet specs plus measured performance |
+| `docs/stability-and-logging.md` | | Error logging, failure modes and recovery times, power-cut tests |
 | `docs/switch-capabilities.md` | | IOx/IOSP show commands, available features, Docker version, CVEs |
 | `docs/console-access.md` | | Log of the lab bring-up |
 

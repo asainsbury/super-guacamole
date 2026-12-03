@@ -360,6 +360,38 @@ Entry-point : /bin/sh -c 'echo 'Hello, World from Alpine on a Catalyst 9300X'; e
 - The SSD now holds only image 2.1. Code bundles 1.0.0 and 1.0.1 are in `bundles/`. `write memory` was run.
 - Switch show commands, available features, the Docker version (19.03.13-ce) and CVEs are documented separately in [switch-capabilities.md](switch-capabilities.md).
 
+### 15. Power-cut tests, error logging and image 2.2
+
+- **Power-cut test 1 (image 2.1):**
+  - The container came back on its own in about 3¼ min, on the same code.
+  - The switch's syslog from before the cut was lost: it was in the RAM buffer only.
+  - `probe.log` lost its last ~40 s and ended in a torn line.
+  - The switch clock came back 249 s fast.
+- **Changes:**
+  - `configs/switch-logging.cfg`, applied with `scripts/switch-apply.sh` and saved:
+    - persistent logging to `flash:/syslog`, and a 1 MB RAM buffer
+    - remote syslog to the laptop on udp/5514 over Mgmt-vrf
+    - the EEM watchdog `IOX-HELLO-WATCH`
+  - `scripts/syslog-collector.sh` on the laptop writes to `lab-logs/syslog.log`.
+  - `scripts/clock-sync.sh` sets the switch clock from the laptop.
+  - Image 2.2:
+    - loader events go to `events.log` (fsync'd) and to syslog, via `run-opts 2 "-e SYSLOG_TARGET=192.168.100.10:5514"`
+    - numbered starts, flagged first, clean or unclean
+    - probe OK↔FAIL events
+    - a `code.version` without a trailing newline is ignored
+- **Found along the way:**
+  - IOS-XE `rename` won't overwrite an existing file (`File exists`).
+  - There's no `clock update-calendar` command on this platform.
+  - `logging persistent batch` can't go below 4096 bytes.
+  - The EEM check logs `%HA_EM-3-LOG … not RUNNING` every 30 s while the app is stopped. Tested.
+- **Power-cut test 2 (image 2.2):**
+  - The container was probing again 15 s after the switch was reachable.
+  - The container logged `unclean start #3` and sent it to the collector.
+  - The collector kept the switch log right up to the cut.
+  - `flash:/syslog` lost its last ~2½ min, because it writes in batches.
+  - The clock was 249 s fast again, so it has to be set after every power-on.
+- Full results: [stability-and-logging.md](stability-and-logging.md).
+
 ## Lessons
 
 - Silence on the console doesn't mean the cable is broken: the switch may still be booting.
