@@ -9,6 +9,28 @@ It ships on **two tracks that move forward separately**:
 
 **Start here:** [docs/lab-overview.md](docs/lab-overview.md) (overview + lab diagram) · [docs/operations.md](docs/operations.md) (runbook) · [docs/performance.md](docs/performance.md) (performance) · [docs/switch-capabilities.md](docs/switch-capabilities.md) (show commands, features, CVEs)
 
+## Lab diagram
+
+![Lab diagram: laptop connected to the C9300X by management Ethernet and a USB console cable, with the IOx container and SSD share inside the switch](docs/lab-diagram.svg)
+
+The lab is air-gapped: one laptop and one switch, joined by two cables.
+
+- **Management Ethernet:** the laptop's USB Ethernet adapter (`192.168.100.10`) plugs into the switch's rear management port Gi0/0 (`192.168.100.1`, in `Mgmt-vrf`). Everything runs over this link: SSH for the CLI, SCP for shipping the image and code bundles, and HTTP for reading the container's status pages. The container's `eth0` is bridged onto the same subnet at `192.168.100.20`.
+- **Console:** a USB-to-RJ45 serial cable goes to the CONSOLE port (9600 8N1). It is for bring-up and recovery when the network path is down.
+
+Inside the switch, IOx runs the `hello` container. The container has three processes:
+
+- **BusyBox httpd** on port 8000 serves the status pages.
+- **The loader** watches the SSD share for a new code version, verifies and swaps it in, and rolls back if it fails.
+- **The worker** runs the probes and writes the results.
+
+The SSD (`usbflash1:`) holds two kinds of files:
+
+- the image tar, for the **container track** (blue)
+- the `iox_host_data_share` folder, mounted into the container at `/config`, which holds the code bundles, the `code.version` pointer and the logs for the **code track** (green)
+
+GitHub is only reached from the laptop, never from the lab. The full walkthrough is in [docs/lab-overview.md](docs/lab-overview.md).
+
 ## Quick reference
 
 ```sh
