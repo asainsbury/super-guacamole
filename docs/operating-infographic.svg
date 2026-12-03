@@ -1,0 +1,209 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1080" width="1200" height="1080" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#1f2328">
+  <defs>
+    <marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1a7f37"/></marker>
+    <marker id="ab" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#0969da"/></marker>
+    <marker id="ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#57606a"/></marker>
+    <style>
+      .t { font-weight: 600; font-size: 13px; }
+      .lane { font-weight: 700; font-size: 15px; letter-spacing: 0.5px; }
+      .s { font-size: 11px; fill: #424a53; }
+      .xs { font-size: 10px; fill: #57606a; }
+      .m { font-family: Menlo, Consolas, monospace; font-size: 10.5px; fill: #1f2328; }
+      .step { fill: #ffffff; stroke-width: 1.5; }
+      .num { font-weight: 700; font-size: 12px; fill: #ffffff; }
+    </style>
+  </defs>
+
+  <rect width="1200" height="1080" fill="#ffffff"/>
+  <text x="30" y="42" font-size="21" font-weight="600">Operating the hello container: two tracks</text>
+  <text x="30" y="64" class="s">Code and image ship separately. Change the code often (live in seconds, no restart); patch the image rarely (the app restarts). Every version is new: never reuse a number.</text>
+
+  <!-- ============ Every session ============ -->
+  <rect x="30" y="82" width="1140" height="72" rx="10" fill="#f6f8fa" stroke="#8c959f"/>
+  <text x="48" y="112" class="lane" fill="#424a53">EVERY</text>
+  <text x="48" y="130" class="lane" fill="#424a53">SESSION</text>
+  <g>
+    <rect x="160" y="94" width="230" height="48" rx="6" fill="#fff" stroke="#8c959f"/>
+    <text x="172" y="113" class="s" font-weight="600">1 · Switch password</text>
+    <text x="172" y="131" class="m">export SWITCH_PASS='…'</text>
+    <line x1="390" y1="118" x2="408" y2="118" stroke="#57606a" stroke-width="1.5" marker-end="url(#ak)"/>
+    <rect x="410" y="94" width="240" height="48" rx="6" fill="#fff" stroke="#8c959f"/>
+    <text x="422" y="113" class="s" font-weight="600">2 · Start the log collector</text>
+    <text x="422" y="131" class="m">syslog-collector.sh start</text>
+    <line x1="650" y1="118" x2="668" y2="118" stroke="#57606a" stroke-width="1.5" marker-end="url(#ak)"/>
+    <rect x="670" y="94" width="240" height="48" rx="6" fill="#fff" stroke="#8c959f"/>
+    <text x="682" y="113" class="s" font-weight="600">3 · Fix the switch clock</text>
+    <text x="682" y="131" class="m">clock-sync.sh</text>
+    <line x1="910" y1="118" x2="928" y2="118" stroke="#57606a" stroke-width="1.5" marker-end="url(#ak)"/>
+    <rect x="930" y="94" width="228" height="48" rx="6" fill="#fff" stroke="#8c959f"/>
+    <text x="942" y="113" class="s" font-weight="600">4 · Check it's healthy</text>
+    <text x="942" y="131" class="m">code-ctl.sh status</text>
+  </g>
+
+  <!-- ============ CODE TRACK ============ -->
+  <rect x="30" y="172" width="1140" height="318" rx="10" fill="#f3fbf5" stroke="#1a7f37" stroke-width="1.5"/>
+  <rect x="30" y="172" width="8" height="318" rx="4" fill="#1a7f37"/>
+  <text x="52" y="200" class="lane" fill="#1a7f37">CODE TRACK</text>
+  <text x="170" y="200" class="s">endpoints list and probe logic (code/)</text>
+  <text x="1152" y="200" class="s" text-anchor="end" font-weight="600" fill="#1a7f37">often · live in ~15 s · container keeps running</text>
+
+  <!-- steps -->
+  <g>
+    <rect class="step" x="52" y="216" width="200" height="132" rx="8" stroke="#1a7f37"/>
+    <circle cx="72" cy="236" r="11" fill="#1a7f37"/><text x="72" y="240" class="num" text-anchor="middle">1</text>
+    <text x="90" y="241" class="t">Edit</text>
+    <text x="64" y="266" class="m">code/endpoints.conf</text>
+    <text x="64" y="282" class="m">code/probe.sh</text>
+    <text x="64" y="306" class="xs">name  type  target</text>
+    <text x="64" y="320" class="xs">types: ping · tcp · http</text>
+    <text x="64" y="334" class="xs">one endpoint per line</text>
+
+    <line x1="252" y1="282" x2="272" y2="282" stroke="#1a7f37" stroke-width="2" marker-end="url(#ag)"/>
+    <rect class="step" x="274" y="216" width="200" height="132" rx="8" stroke="#1a7f37"/>
+    <circle cx="294" cy="236" r="11" fill="#1a7f37"/><text x="294" y="240" class="num" text-anchor="middle">2</text>
+    <text x="312" y="241" class="t">New version</text>
+    <text x="286" y="266" class="m">echo 1.0.2 &gt; code/VERSION</text>
+    <text x="286" y="292" class="xs">Every change needs a new number.</text>
+    <text x="286" y="306" class="xs">build-code.sh refuses a version</text>
+    <text x="286" y="320" class="xs">that already has a bundle.</text>
+
+    <line x1="474" y1="282" x2="494" y2="282" stroke="#1a7f37" stroke-width="2" marker-end="url(#ag)"/>
+    <rect class="step" x="496" y="216" width="200" height="132" rx="8" stroke="#1a7f37"/>
+    <circle cx="516" cy="236" r="11" fill="#1a7f37"/><text x="516" y="240" class="num" text-anchor="middle">3</text>
+    <text x="534" y="241" class="t">Build and check</text>
+    <text x="508" y="266" class="m">scripts/build-code.sh</text>
+    <text x="508" y="292" class="xs">BusyBox syntax check + one real</text>
+    <text x="508" y="306" class="xs">probe cycle in Alpine, then</text>
+    <text x="508" y="320" class="xs">bundles/code-1.0.2.tgz + .sha256</text>
+
+    <line x1="696" y1="282" x2="716" y2="282" stroke="#1a7f37" stroke-width="2" marker-end="url(#ag)"/>
+    <rect class="step" x="718" y="216" width="200" height="132" rx="8" stroke="#1a7f37"/>
+    <circle cx="738" cy="236" r="11" fill="#1a7f37"/><text x="738" y="240" class="num" text-anchor="middle">4</text>
+    <text x="756" y="241" class="t">Ship</text>
+    <text x="730" y="266" class="m">scripts/ship-code.sh</text>
+    <text x="730" y="292" class="xs">scp bundle + sha256 → SSD share,</text>
+    <text x="730" y="306" class="xs">then write code.version = 1.0.2</text>
+    <text x="730" y="320" class="xs">ACTIVATE=no: upload only</text>
+    <text x="730" y="334" class="xs">(activate later: code-ctl.sh activate)</text>
+
+    <line x1="918" y1="282" x2="938" y2="282" stroke="#1a7f37" stroke-width="2" marker-end="url(#ag)"/>
+    <rect class="step" x="940" y="216" width="212" height="132" rx="8" stroke="#1a7f37"/>
+    <circle cx="960" cy="236" r="11" fill="#1a7f37"/><text x="960" y="240" class="num" text-anchor="middle">5</text>
+    <text x="978" y="241" class="t">Loader swaps it in</text>
+    <text x="952" y="266" class="xs">within 10 s on the switch:</text>
+    <text x="952" y="282" class="s">verify sha256 → unpack →</text>
+    <text x="952" y="298" class="s">stop old worker → start new →</text>
+    <text x="952" y="314" class="s">5 s health check</text>
+    <text x="952" y="334" class="xs">ship-code.sh waits and reports</text>
+  </g>
+
+  <!-- outcomes -->
+  <rect x="52" y="364" width="540" height="110" rx="8" fill="#ffffff" stroke="#1a7f37"/>
+  <text x="68" y="388" class="t" fill="#1a7f37">✓ Healthy: it's live</text>
+  <text x="68" y="410" class="m">event  info: activated code 1.0.2 (previous: 1.0.1)</text>
+  <text x="68" y="430" class="s">Check: <tspan class="m">code-ctl.sh status</tspan>  or  http://192.168.100.20:8000/status.txt</text>
+  <text x="68" y="450" class="s">Then: commit code/ and bundles/, and open a PR.</text>
+  <text x="68" y="466" class="xs">Change your mind: <tspan class="m">code-ctl.sh rollback</tspan> (about 15 s)</text>
+
+  <rect x="612" y="364" width="540" height="110" rx="8" fill="#ffffff" stroke="#cf222e"/>
+  <text x="628" y="388" class="t" fill="#cf222e">✗ Fails: rolled back automatically</text>
+  <text x="628" y="410" class="m">event  error: code 1.0.2 failed to start;</text>
+  <text x="628" y="424" class="m">       rolled back to 1.0.1</text>
+  <text x="628" y="446" class="s">1.0.2 is marked bad and not retried. Also caught: a bad</text>
+  <text x="628" y="462" class="s">checksum, or a missing bundle. Fix it, ship as 1.0.3.</text>
+
+  <!-- ============ CONTAINER TRACK ============ -->
+  <rect x="30" y="508" width="1140" height="318" rx="10" fill="#f2f7fe" stroke="#0969da" stroke-width="1.5"/>
+  <rect x="30" y="508" width="8" height="318" rx="4" fill="#0969da"/>
+  <text x="52" y="536" class="lane" fill="#0969da">CONTAINER TRACK</text>
+  <text x="222" y="536" class="s">runtime image: Alpine, loader, httpd (container/)</text>
+  <text x="1152" y="536" class="s" text-anchor="end" font-weight="600" fill="#0969da">rarely · ~40 s · app restarts, code is kept</text>
+
+  <g>
+    <rect class="step" x="52" y="552" width="200" height="132" rx="8" stroke="#0969da"/>
+    <circle cx="72" cy="572" r="11" fill="#0969da"/><text x="72" y="576" class="num" text-anchor="middle">1</text>
+    <text x="90" y="577" class="t">Edit</text>
+    <text x="64" y="602" class="m">container/Dockerfile</text>
+    <text x="64" y="618" class="m">container/loader.sh</text>
+    <text x="64" y="642" class="xs">Typical reason: a new Alpine</text>
+    <text x="64" y="656" class="xs">security fix (rebuild alone</text>
+    <text x="64" y="670" class="xs">picks it up via apk upgrade)</text>
+
+    <line x1="252" y1="618" x2="272" y2="618" stroke="#0969da" stroke-width="2" marker-end="url(#ab)"/>
+    <rect class="step" x="274" y="552" width="200" height="132" rx="8" stroke="#0969da"/>
+    <circle cx="294" cy="572" r="11" fill="#0969da"/><text x="294" y="576" class="num" text-anchor="middle">2</text>
+    <text x="312" y="577" class="t">Build, test, scan</text>
+    <text x="286" y="602" class="m">VERSION=2.3</text>
+    <text x="286" y="616" class="m">scripts/build-image.sh</text>
+    <text x="286" y="640" class="xs">2 smoke tests (noexec share,</text>
+    <text x="286" y="654" class="xs">clean/unclean starts, syslog)</text>
+    <text x="286" y="668" class="xs">Trivy: stops on any fixable CVE</text>
+
+    <line x1="474" y1="618" x2="494" y2="618" stroke="#0969da" stroke-width="2" marker-end="url(#ab)"/>
+    <rect class="step" x="496" y="552" width="200" height="132" rx="8" stroke="#0969da"/>
+    <circle cx="516" cy="572" r="11" fill="#0969da"/><text x="516" y="576" class="num" text-anchor="middle">3</text>
+    <text x="534" y="577" class="t">Ship</text>
+    <text x="508" y="602" class="m">scripts/ship-image.sh</text>
+    <text x="508" y="628" class="xs">scp the tar to</text>
+    <text x="508" y="642" class="xs">usbflash1:hello-alpine-2.3.tar</text>
+    <text x="508" y="656" class="xs">and verify its MD5 on the switch</text>
+
+    <line x1="696" y1="618" x2="716" y2="618" stroke="#0969da" stroke-width="2" marker-end="url(#ab)"/>
+    <rect class="step" x="718" y="552" width="200" height="132" rx="8" stroke="#0969da"/>
+    <circle cx="738" cy="572" r="11" fill="#0969da"/><text x="738" y="576" class="num" text-anchor="middle">4</text>
+    <text x="756" y="577" class="t">IOx upgrade</text>
+    <text x="730" y="602" class="s">stop → deactivate →</text>
+    <text x="730" y="618" class="s">upgrade → activate → start</text>
+    <text x="730" y="642" class="xs">done by ship-image.sh;</text>
+    <text x="730" y="656" class="xs">probes pause for ~40 s</text>
+
+    <line x1="918" y1="618" x2="938" y2="618" stroke="#0969da" stroke-width="2" marker-end="url(#ab)"/>
+    <rect class="step" x="940" y="552" width="212" height="132" rx="8" stroke="#0969da"/>
+    <circle cx="960" cy="572" r="11" fill="#0969da"/><text x="960" y="576" class="num" text-anchor="middle">5</text>
+    <text x="978" y="577" class="t">Code resumes</text>
+    <text x="952" y="602" class="s">the loader restarts the same</text>
+    <text x="952" y="618" class="s">code version from the SSD</text>
+    <text x="952" y="642" class="xs">loader.txt shows image=2.3,</text>
+    <text x="952" y="656" class="xs">code unchanged</text>
+  </g>
+
+  <rect x="52" y="700" width="540" height="110" rx="8" fill="#ffffff" stroke="#0969da"/>
+  <text x="68" y="724" class="t" fill="#0969da">✓ Healthy: running the new image</text>
+  <text x="68" y="746" class="m">event  info: clean start #N: image 2.3</text>
+  <text x="68" y="766" class="s">Check: <tspan class="m">app-ctl.sh status</tspan>  ·  <tspan class="m">code-ctl.sh status</tspan></text>
+  <text x="68" y="786" class="s">Then: commit container/ and images/, and open a PR.</text>
+
+  <rect x="612" y="700" width="540" height="110" rx="8" fill="#ffffff" stroke="#cf222e"/>
+  <text x="628" y="724" class="t" fill="#cf222e">✗ Problem: roll back the image</text>
+  <text x="628" y="746" class="m">scripts/app-ctl.sh rollback 2.2</text>
+  <text x="628" y="768" class="s">Older image tars stay on the SSD (<tspan class="m">app-ctl.sh packages</tspan>).</text>
+  <text x="628" y="786" class="s">Settings (IP, mount, env) aren't in the image: edit the cfg,</text>
+  <text x="628" y="802" class="s">then <tspan class="m">app-ctl.sh configure</tspan> and <tspan class="m">reapply</tspan>.</text>
+
+  <!-- ============ Bottom panels ============ -->
+  <rect x="30" y="846" width="555" height="214" rx="10" fill="#f6f8fa" stroke="#8c959f"/>
+  <text x="48" y="874" class="t">Which track do I use?</text>
+  <rect x="48" y="888" width="10" height="10" fill="#1a7f37"/>
+  <text x="66" y="897" class="s"><tspan font-weight="600">Code:</tspan> add/remove an endpoint, change a timeout or probe logic</text>
+  <rect x="48" y="912" width="10" height="10" fill="#0969da"/>
+  <text x="66" y="921" class="s"><tspan font-weight="600">Container:</tspan> Alpine/CVE fix, loader or httpd change, new package</text>
+  <rect x="48" y="936" width="10" height="10" fill="#8c959f"/>
+  <text x="66" y="945" class="s"><tspan font-weight="600">App config:</tspan> IP, SSD mount, env (e.g. syslog target)</text>
+  <text x="66" y="961" class="xs">configs/app-hosting-hello.cfg → app-ctl.sh configure → reapply</text>
+  <text x="48" y="990" class="t">Start / stop</text>
+  <text x="48" y="1010" class="m">app-ctl.sh status | start | stop | restart</text>
+  <text x="48" y="1028" class="xs">A stop is clean (logged); IOx also starts the app at every boot.</text>
+  <text x="48" y="1044" class="xs">Container logs: code-ctl.sh logs 50 · app-ctl.sh exec 'cmd'</text>
+
+  <rect x="615" y="846" width="555" height="214" rx="10" fill="#fff8f8" stroke="#cf222e"/>
+  <text x="633" y="874" class="t">Something wrong? Read lab-logs/syslog.log</text>
+  <text x="633" y="898" class="m">warning: probe X failed (OK -&gt; FAIL)</text>
+  <text x="645" y="913" class="xs">The endpoint is down or wrong: check it, or fix endpoints.conf (code track).</text>
+  <text x="633" y="936" class="m">warning: unclean start #N</text>
+  <text x="645" y="951" class="xs">Power cut, crash or kill: check Last reload, run clock-sync.sh, then status.</text>
+  <text x="633" y="974" class="m">%HA_EM-3-LOG … not RUNNING (repeating)</text>
+  <text x="645" y="989" class="xs">The app hasn't come back after about 1 min: app-ctl.sh start.</text>
+  <text x="633" y="1012" class="m">error: code X rejected / rolled back</text>
+  <text x="645" y="1027" class="xs">The old code is still running: fix it, bump VERSION, ship again.</text>
+  <text x="633" y="1048" class="xs">Live view: syslog-collector.sh follow · Full detail: docs/stability-and-logging.md</text>
+</svg>
