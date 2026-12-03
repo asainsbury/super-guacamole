@@ -35,7 +35,7 @@ The solution is split into two parts that are versioned and shipped separately, 
 | | Container track | Code track |
 |---|---|---|
 | What | Runtime image: Alpine 3.24.4 (pinned by digest, `apk upgrade` at build), BusyBox httpd, and the loader | Probe scripts and `endpoints.conf` |
-| Current version | 2.1 | 1.0.1 |
+| Current version | 2.2 | 1.0.1 |
 | How often it changes | Rarely: base-image patches, runtime changes | Often: new endpoints or probe logic |
 | Artifact | `images/hello-alpine.tar` (`docker save`) | `bundles/code-<ver>.tgz` + `.sha256` |
 | Lands on | `usbflash1:hello-alpine-<ver>.tar` | `usbflash1:iox_host_data_share/bundles/` |
@@ -107,9 +107,14 @@ Full figures and method: [performance.md](performance.md).
 
   The full list is in [switch-capabilities.md](switch-capabilities.md).
 
+## Logging and stability
+
+Switch syslog and the container's events (numbered starts flagged clean or **unclean**, code changes, restarts, probe OK↔FAIL) all go to a collector on the laptop (`scripts/syslog-collector.sh`, udp/5514). The switch also keeps its log in `flash:/syslog`, and an EEM watchdog logs every 30 s while the app isn't RUNNING. After a power cut, the container is probing again in about 3–3½ min with no action, on the same code, and reports an `unclean start`. Details: [stability-and-logging.md](stability-and-logging.md).
+
 ## Open items
 
-- The Advantage licence's usage has to be reported offline, or the switch moved back to Essentials (which ends app hosting).
+- The switch clock resets to about 4 min fast after a power cut, with no NTP source in the lab: run `scripts/clock-sync.sh` after every power-on.
+- The Advantage licence's usage has to be reported offline (acknowledgement due within 89 days of 2026-12-03), or the switch moved back to Essentials (which ends app hosting).
 - Before production, upgrade IOS-XE past the affected 17.12.x releases and confirm the Docker and runc fix status with Cisco.
 
 ## Where to find the detail
@@ -119,5 +124,6 @@ Full figures and method: [performance.md](performance.md).
 | [deploy-guide.md](deploy-guide.md) | First-time setup: installing the SSD, the laptop connection, the licence, turning on IOx |
 | [operations.md](operations.md) | Runbook for both tracks: ship, patch, start, stop, roll back, logs |
 | [performance.md](performance.md) | Datasheet specs and measured results |
+| [stability-and-logging.md](stability-and-logging.md) | Error logging, failure modes, power-cut tests |
 | [switch-capabilities.md](switch-capabilities.md) | IOx and IOSP show commands, available features, Docker version, CVEs |
 | [console-access.md](console-access.md) | Log of the lab bring-up, and how to drive `screen` on the console |

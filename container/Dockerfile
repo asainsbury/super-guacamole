@@ -7,6 +7,9 @@ FROM alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0
 
 ARG APP_VERSION=dev
 ENV APP_VERSION=$APP_VERSION
+# Remote syslog for loader events, host:port (UDP). Empty = off. Set per
+# deployment with app-hosting run-opts: -e SYSLOG_TARGET=192.168.100.10:5514
+ENV SYSLOG_TARGET=""
 
 # busybox-extras: httpd for the status pages.
 RUN apk upgrade --no-cache && apk add --no-cache busybox-extras

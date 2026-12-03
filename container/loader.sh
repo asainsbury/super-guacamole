@@ -20,6 +20,18 @@
 # version changes (a new image may fix what made it fail).
 # The loader also restarts a worker that exits, and keeps httpd running.
 #
+# Events (container track 2.2+). Anything an operator should know about is an
+# event: container start (numbered, clean or unclean), clean stop, code
+# activated / rejected / rolled back, worker or httpd restarts, and probes
+# changing between OK and FAIL. Each event is
+#   - appended to /config/logs/events.log and fsync'd at once, so the last
+#     events before a power cut survive (plain logs can lose ~30-40 s)
+#   - written to loader.log
+#   - sent as RFC 3164 syslog over UDP to $SYSLOG_TARGET (host:port), if set
+#     (facility user; severity info, warning or error)
+# A start is "unclean" when the previous run did not leave the clean-shutdown
+# marker that the TERM handler writes: power loss, switch crash, or kill.
+#
 # /config/bundles and code.version are written from IOS-XE (scp), so they're
 # read-only to the container. Everything the loader writes (releases/, state/,
 # logs/, current) it creates itself.
@@ -38,6 +50,9 @@ CURRENT="$SHARE/current"
 LOG_DIR="$SHARE/logs"
 LOG_FILE="$LOG_DIR/loader.log"
 LOG_MAX_BYTES="${LOG_MAX_BYTES:-1048576}"
+EVENTS_FILE="$LOG_DIR/events.log"
+SYSLOG_TARGET="${SYSLOG_TARGET:-}"          # e.g. 192.168.100.10:5514 (UDP)
+SYSLOG_HOST="${SYSLOG_HOSTNAME:-hello}"     # hostname field in syslog lines
 WWW=/www
 RUN_ROOT=/opt/code
 CHECK_INTERVAL="${CHECK_INTERVAL:-10}"
@@ -47,6 +62,10 @@ WORKER_PID=""
 WANTED=""
 LAST_EVENT="starting"
 RESTARTS=0
+BOOTS=0
+START_KIND=""
+PROBES=""
+PTR_WARNED=""
 
 mkdir -p "$RELEASES" "$STATE" "$LOG_DIR"
 
@@ -54,9 +73,51 @@ log() {
     line="$(date -u +%FT%TZ) loader: $*"
     echo "$line"
     echo "$line" >> "$LOG_FILE" 2>/dev/null || return 0
+    sync "$LOG_FILE" 2>/dev/null
     if [ "$(wc -c < "$LOG_FILE")" -gt "$LOG_MAX_BYTES" ]; then mv -f "$LOG_FILE" "$LOG_FILE.1"; fi
 }
 
+event() { # info|warning|error message...
+    lvl="$1"; shift
+    case "$lvl" in error) sev=3 ;; warning) sev=4 ;; *) lvl=info; sev=6 ;; esac
+    echo "$(date -u +%FT%TZ) $lvl: $*" >> "$EVENTS_FILE" 2>/dev/null && sync "$EVENTS_FILE" 2>/dev/null
+    if [ "$(wc -c < "$EVENTS_FILE" 2>/dev/null || echo 0)" -gt "$LOG_MAX_BYTES" ]; then mv -f "$EVENTS_FILE" "$EVENTS_FILE.1"; fi
+    log "$lvl: $*"
+    if [ -n "$SYSLOG_TARGET" ]; then
+        # <PRI> = facility user (1) * 8 + severity; RFC 3164 timestamp is local time.
+        printf '<%d>%s %s hello-loader: %s: %s' $((8 + sev)) "$(date '+%b %e %T')" \
+            "$SYSLOG_HOST" "$lvl" "$*" | nc -u -w 1 "${SYSLOG_TARGET%:*}" "${SYSLOG_TARGET##*:}" 2>/dev/null
+    fi
+    return 0
+}
+
+check_probes() { # raise an event when a probe changes state
+    [ -r "$WWW/status.txt" ] || return 0
+    now=$(awk '!/^#/ && $1 != "NAME" && NF >= 4 { print $1, $4 }' "$WWW/status.txt")
+    [ -n "$now" ] && [ "$now" != "$PROBES" ] || return 0
+    echo "$now" | while read -r name st; do
+        was=$(echo "$PROBES" | awk -v n="$name" '$1 == n { print $2 }')
+        [ "$was" = "$st" ] && continue
+        if [ -z "$was" ]; then
+            [ "$st" = OK ] || event warning "probe $name is $st"
+        elif [ "$st" = OK ]; then
+            event info "probe $name recovered ($was -> OK)"
+        else
+            event warning "probe $name failed ($was -> $st)"
+        fi
+    done
+    PROBES="$now"
+}
+
+read_pointer() { # print the wanted version, only if code.version is a complete line
+    # IOS-XE can't rename over an existing file, so the pointer can't be replaced
+    # atomically: a power cut mid-scp can leave it empty or cut short. Only a
+    # newline-terminated file counts as written; anything else is ignored and
+    # the current code keeps running.
+    [ -s "$POINTER" ] || return 1
+    [ "$(tail -c 1 "$POINTER" | od -An -tx1 | tr -d ' \n')" = "0a" ] || return 2
+    tr -d ' \t\r\n' < "$POINTER"
+}
 current_ver() { [ -L "$CURRENT" ] && basename "$(readlink "$CURRENT")"; }
 valid_ver()   { case "$1" in ""|*[!0-9A-Za-z._-]*) return 1 ;; esac; return 0; }
 worker_alive() { [ -n "$WORKER_PID" ] && kill -0 "$WORKER_PID" 2>/dev/null; }
@@ -72,6 +133,8 @@ write_status() {
         echo "worker=$w"
         echo "worker_restarts=$RESTARTS"
         echo "last_event=$LAST_EVENT"
+        echo "start=#$BOOTS $START_KIND"
+        echo "syslog=${SYSLOG_TARGET:-off}"
         echo "updated=$(date -u +%FT%TZ)"
     } > "$WWW/loader.txt.tmp" && mv -f "$WWW/loader.txt.tmp" "$WWW/loader.txt"
 }
@@ -85,7 +148,7 @@ stage() { # ver -> copy the release to $RUN_ROOT/<ver> (the share is noexec)
 }
 
 start_worker() { # ver
-    if ! stage "$1"; then log "ERROR cannot stage code $1 to $RUN_ROOT"; WORKER_PID=""; return; fi
+    if ! stage "$1"; then event error "cannot stage code $1 to $RUN_ROOT"; WORKER_PID=""; return; fi
     run="$RUN_ROOT/$1"
     CODE_DIR="$run" CODE_VERSION="$1" STATUS_FILE="$WWW/status.txt" \
         LOG_FILE="$LOG_DIR/probe.log" setsid "$run/run.sh" &
@@ -126,7 +189,7 @@ prepare() { # ver -> 0 if releases/<ver> is ready to run; sets ERR otherwise
 mark_bad() { # ver reason
     echo "$(bundle_sum "$1") ${APP_VERSION:-unknown} $2" > "$STATE/bad-$1"
     LAST_EVENT="code $1 rejected: $2"
-    log "ERROR $LAST_EVENT"
+    event error "$LAST_EVENT"
 }
 
 is_bad() { # ver -> 0 if marked bad and neither the bundle nor the image has changed since
@@ -146,22 +209,43 @@ activate() { # ver
         [ -n "$old" ] && [ "$old" != "$v" ] && echo "$old" > "$STATE/previous"
         rm -f "$STATE/bad-$v"; RESTARTS=0
         LAST_EVENT="activated code $v"
-        log "$LAST_EVENT"
+        event info "$LAST_EVENT (previous: ${old:-none})"
     else
         mark_bad "$v" "worker exited within ${STARTUP_GRACE}s"
         if [ -n "$old" ] && [ "$old" != "$v" ]; then
             ln -sfn "releases/$old" "$CURRENT"
             start_worker "$old"
             LAST_EVENT="code $v failed to start; rolled back to $old"
-            log "$LAST_EVENT"
+            event error "$LAST_EVENT"
         fi
     fi
 }
 
-shutdown() { log "stopping"; stop_worker; exit 0; }
+shutdown() {
+    # Marker first: Docker sends KILL 10 s after TERM, and a missing marker
+    # would make the next start look unclean.
+    : > "$STATE/clean-shutdown"; sync "$STATE/clean-shutdown" 2>/dev/null
+    stop_worker
+    event info "clean stop (start #$BOOTS)"
+    sync
+    exit 0
+}
 trap shutdown TERM INT
 
+# Count starts, and tell a clean restart from power loss / crash / kill.
+BOOTS=$(( $(cat "$STATE/boots" 2>/dev/null || echo 0) + 1 ))
+echo "$BOOTS" > "$STATE/boots.tmp" && mv -f "$STATE/boots.tmp" "$STATE/boots"
+if [ "$BOOTS" -eq 1 ] && [ ! -e "$STATE/clean-shutdown" ]; then START_KIND="first"
+elif [ -e "$STATE/clean-shutdown" ]; then START_KIND="clean"
+else START_KIND="unclean"; fi
+rm -f "$STATE/clean-shutdown"; sync
+
 log "start: image ${APP_VERSION:-unknown}, share $SHARE, check every ${CHECK_INTERVAL}s"
+if [ "$START_KIND" = unclean ]; then
+    event warning "unclean start #$BOOTS: the previous run ended without a clean stop (power loss, switch crash or kill); image ${APP_VERSION:-unknown}"
+else
+    event info "$START_KIND start #$BOOTS: image ${APP_VERSION:-unknown}, syslog ${SYSLOG_TARGET:-off}"
+fi
 cur=$(current_ver)
 if [ -n "$cur" ] && [ -f "$CURRENT/run.sh" ]; then
     start_worker "$cur"; LAST_EVENT="resumed code $cur"
@@ -170,16 +254,21 @@ else
 fi
 
 while true; do
-    pidof httpd >/dev/null || { log "httpd not running, restarting"; httpd -p 8000 -h "$WWW"; }
-    WANTED=$(tr -d ' \t\r\n' < "$POINTER" 2>/dev/null)
+    pidof httpd >/dev/null || { event warning "httpd not running, restarting it"; httpd -p 8000 -h "$WWW"; }
+    if WANTED=$(read_pointer); then PTR_WARNED=""
+    else
+        [ $? -eq 2 ] && [ -z "$PTR_WARNED" ] && { PTR_WARNED=1; event warning "code.version is incomplete (no trailing newline); ignored, keeping code $(current_ver)"; }
+        WANTED=""
+    fi
     if valid_ver "$WANTED" && [ "$WANTED" != "$(current_ver)" ]; then
         is_bad "$WANTED" || activate "$WANTED"
     elif [ -n "$(current_ver)" ] && ! worker_alive; then
         RESTARTS=$((RESTARTS + 1))
-        log "worker for code $(current_ver) exited; restart #$RESTARTS"
+        event warning "worker for code $(current_ver) exited; restart #$RESTARTS"
         sleep $(( RESTARTS < 6 ? RESTARTS * 5 : 30 ))
         start_worker "$(current_ver)"
     fi
+    check_probes
     write_status
-    sleep "$CHECK_INTERVAL"
+    sleep "$CHECK_INTERVAL" & wait $!    # wait, so TERM is handled at once
 done

@@ -4,7 +4,7 @@ A runbook for the `hello` app on the lab switch. It has **two tracks that move f
 
 | Track | What it is | Changes when | Shipped as | Version |
 |---|---|---|---|---|
-| **Container** | The runtime image: Alpine, BusyBox httpd, and the code loader | Security patches, runtime fixes (rarely) | IOx package `usbflash1:hello-alpine-<ver>.tar` | `VERSION` in `scripts/build-image.sh` (now 2.1) |
+| **Container** | The runtime image: Alpine, BusyBox httpd, and the code loader | Security patches, runtime fixes (rarely) | IOx package `usbflash1:hello-alpine-<ver>.tar` | `VERSION` in `scripts/build-image.sh` (now 2.2) |
 | **Code** | The probe scripts and the endpoint list | Whenever the endpoints or the test logic change (often) | Bundle `code-<ver>.tgz` + `.sha256`, copied to the SSD share | `code/VERSION` (now 1.0.1) |
 
 Both tracks use `scp` only. Nothing on the switch pulls from the network.
@@ -16,7 +16,7 @@ Every procedure here was run against the lab switch on 2026-12-03, and the timin
 ```
  Laptop 192.168.100.10                     Catalyst C9300X-12Y 192.168.100.1 (Gi0/0, Mgmt-vrf)
  ┌────────────────────────────┐   scp      ┌───────────────────────────────────────────────────────┐
- │ container/ ─build-image─▶  │──────────▶ │ usbflash1:hello-alpine-2.1.tar ─▶ IOx app "hello"     │
+ │ container/ ─build-image─▶  │──────────▶ │ usbflash1:hello-alpine-2.2.tar ─▶ IOx app "hello"     │
  │   images/hello-alpine.tar  │            │                                                       │
  │ code/ ─build-code─▶        │   scp      │ usbflash1:iox_host_data_share/   (= /config, noexec)  │
  │   bundles/code-<v>.tgz     │──────────▶ │   bundles/code-<v>.tgz(.sha256)                       │
@@ -51,7 +51,7 @@ Every procedure here was run against the lab switch on 2026-12-03, and the timin
   - It restarts httpd if httpd stops.
   - On a container start or image upgrade, it **resumes** whatever `current` points to.
 - **Outputs:**
-  - `http://192.168.100.20:8000/loader.txt`: image, code, wanted, previous, worker, restart count, last event
+  - `http://192.168.100.20:8000/loader.txt`: image, code, wanted, previous, worker, restart count, last event, start number (clean or unclean), syslog target
   - `/status.txt`: probe results
   - `logs/loader.log` and `logs/probe.log` on the share (1 MB each, with one rotation)
 
@@ -86,7 +86,11 @@ The process gets `SIGTERM` when it's replaced.
 ```sh
 cd ~/projects/super-guacamole
 export SWITCH_PASS='<admin password>'      # used by every switch script
+scripts/syslog-collector.sh start          # switch + container syslog -> lab-logs/syslog.log
+scripts/clock-sync.sh                      # switch clock := laptop UTC (after every power-on)
 ```
+
+Logging, failure modes and the power-cut results are in [stability-and-logging.md](stability-and-logging.md).
 
 - The laptop's USB Ethernet must be at 192.168.100.10/24: `networksetup -setmanual "USB 10/100/1000 LAN" 192.168.100.10 255.255.255.0`.
 - Building needs Docker with buildx (`colima start`; if builds fail on DNS after you change Wi-Fi network, run `colima restart`), plus Trivy and `expect`.
@@ -100,6 +104,7 @@ export SWITCH_PASS='<admin password>'      # used by every switch script
 | Code | `scripts/ship-code.sh` | Copy the bundle to the share, then activate it (`ACTIVATE=no` to upload only) |
 | Code | `scripts/code-ctl.sh` | `status`, `list`, `activate <ver>`, `rollback`, `logs` |
 | Both | `scripts/switch-cmd.sh`, `app-exec.sh`, `switch-scp.sh`, `switch-get.sh` | Run switch commands, run container commands, copy files to and from the switch |
+| Both | `scripts/syslog-collector.sh`, `clock-sync.sh`, `switch-apply.sh` | Collect syslog on the laptop; set the switch clock; apply a config snippet such as `configs/switch-logging.cfg` and save |
 
 ## 3. Code track
 
@@ -259,4 +264,6 @@ The share, including the bundles, `code.version`, the releases and the logs, sur
 - **Entrypoint quoting:** IOx wraps the image's start command in single quotes, so an inline `sh -c '…'` with its own quotes breaks. Always start from a script.
 - **Networking:** the container's IP must be in the Gi0/0 subnet. From the container, the switch's management IP answers ping and TCP 443, but not TCP 22.
 - **Licence:** app hosting needs `network-advantage addon dna-advantage`. The usage must be reported to Cisco offline.
+- **`code.version` can't be swapped atomically:** IOS-XE `rename` won't overwrite a file. The loader (2.2+) ignores a pointer without a trailing newline, as left by a power cut during scp.
+- **The switch clock resets after a power cut** (to about 4 min fast). Run `scripts/clock-sync.sh` after every power-on; the collector's receive time is the reliable timestamp.
 - **Versions are never reused**, in either track. `build-code.sh` refuses to build a version that already has a bundle.
