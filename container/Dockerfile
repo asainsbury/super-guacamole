@@ -6,9 +6,12 @@ FROM alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0
 RUN apk upgrade --no-cache && apk add --no-cache busybox-extras
 
 COPY www/ /www/
+COPY --chmod=0755 start.sh /start.sh
 
 EXPOSE 8000
 
-# Prints a greeting to the app log, then serves /www on TCP 8000 with
-# BusyBox httpd from busybox-extras (foreground, so IOx sees the app as running).
-CMD ["/bin/sh", "-c", "echo 'Hello, World from Alpine on a Catalyst 9300X'; exec httpd -f -v -p 8000 -h /www"]
+# start.sh prints a greeting to the app log, then serves /www on TCP 8000
+# with BusyBox httpd from busybox-extras (foreground, so IOx sees the app as
+# running). Use a script, not an inline "sh -c '...'" string: IOx re-quotes
+# the command and breaks nested quotes, so the app exits at once.
+ENTRYPOINT ["/start.sh"]

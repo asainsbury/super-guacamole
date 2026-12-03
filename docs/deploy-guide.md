@@ -11,7 +11,8 @@ Commands marked **(verify)** were not found in the Cisco documents read for this
 | **Licence** | **Confirmed enforced on 17.12.04:** install fails with `System license level expected: dna-advantage`. This switch has **dna-essentials**. | `show app-hosting infra` and `show license summary` after `iox`. If app hosting is refused, get a DNA Advantage licence and set `license boot level network-advantage addon dna-advantage` (needs a reload). |
 | **SSD required** | Internal `flash:` only hosts Cisco-signed apps. Third-party containers must run from the rear USB 3.0 SSD (`usbflash1:`). | `show inventory`, `dir usbflash1:` |
 | **Signature check** | Unsigned apps are refused while signature verification is on. | `show app-hosting infra`: `App signature verification: disabled` |
-| **Tar format** | Docker 25+ writes `docker save` tars in OCI layout (with `manifest.json`). IOx accepts `docker save` tars, but older IOx versions may not accept the OCI layout. | If install fails, see Troubleshooting. |
+| **Tar format** | Docker 25+ writes `docker save` tars in OCI layout (with `manifest.json`). **Confirmed working on IOx 2.11.0.2 / 17.12.04.** | If install fails on another release, see Troubleshooting. |
+| **Entrypoint quoting** | IOx rewrites the start command and wraps it in single quotes, which breaks commands that already contain quotes. | Start from a script (`ENTRYPOINT ["/start.sh"]`), never an inline `sh -c '...'` string. |
 | **Not VRF-aware** | App hosting isn't VRF-aware. The container's IP must be in the **same subnet** as the management interface. | Addressing plan below |
 
 ## 1. Install the SSD
@@ -169,7 +170,9 @@ show app-hosting detail appid hello
 
 ## 8. Change or remove
 
-To change the app's config, stop and deactivate it, change the config, then activate and start it again:
+To change the app's config, stop and deactivate it, change the config, then activate and start it again.
+
+To replace the image: `deactivate`, `uninstall`, `delete /force usbflash1:hello-alpine.tar`, copy the new tar, `verify /md5`, then `install`, `activate` and `start`.
 
 ```
 app-hosting stop appid hello
@@ -181,6 +184,9 @@ app-hosting uninstall appid hello
 
 | Symptom | Likely cause / fix |
 |---|---|
+| `start` fails: `Failed to place hello in running state`, state STOPPED | The container exited straight away. Check `Entry-point` in `show app-hosting detail appid hello` for broken quoting; use a start script. |
+| `System license level expected: dna-advantage` | Set `license boot level network-advantage addon dna-advantage`, `write memory`, `reload`. |
+| Boot shows `ERR:SMART OFFLINE test failed` | A disk health check on the SSD. Read `more crashinfo:tracelogs/smart_errors.log`. If overall health is `PASSED` with no errors logged, the check just ran before the drive's first self-test finished. See console-access.md §11. |
 | `App signature validation is required` | Signature verification is still on, or the app isn't on the SSD. See step 5. |
 | Install fails with an invalid package or format error | IOx doesn't accept the OCI-layout tar. Repackage with Cisco `ioxclient docker package hello-alpine:1.0 .` and install the resulting `package.tar`. |
 | Activate fails on resources | Check `show app-hosting resource`, or add an `app-resource profile custom` with lower CPU/memory. |

@@ -190,6 +190,77 @@ app-hosting appid hello
 - Also logged: `%IOXN_APP-6-LICENCE_CHECK_INFO: Available license does not support NAT functionality`.
 - **Blocker:** third-party app hosting needs a **DNA Advantage** licence, and so needs Network Advantage as the base. This switch has DNA Essentials. Changing the licence level is a licensing and compliance decision and needs a reload.
 
+### 10. Licence level raised for lab testing
+
+- The switch is air-gapped in a lab.
+- Under Smart Licensing Using Policy, Network Advantage and DNA Advantage are not export-controlled. So they can be turned on without contacting Cisco, but the usage must be reported to Cisco later.
+
+```
+configure terminal
+ license boot level network-advantage addon dna-advantage
+end
+write memory
+reload
+```
+
+- After the reload, `show license summary` lists `network-advantage` and `dna-advantage`, both IN USE.
+- The switch logs `%SMART_LIC-6-REPORTING_REQUIRED` (usage report acknowledgement due in about 89 days), and `%SMART_LIC-3-COMM_FAILED`, because it can't reach CSLU. Both are expected when air-gapped.
+- Usage still counts against the organisation's Smart Account. For an offline report, run `license smart save usage all file flash:rum.txt`, upload it to the Smart Account, and import the acknowledgement back.
+- To revert after testing:
+  `license boot level network-essentials addon dna-essentials`, `write memory`, `reload`.
+
+### 11. Boot message `ERR:SMART OFFLINE test failed`
+
+Seen on the console on the first boot with the SSD fitted:
+
+```
+%IOSXEBOOT-4-SMART_LOG: (rp/0): INFO: Starting SMART daemon
+%IOSXEBOOT-4-SMART_LOG: (rp/0): ERR:SMART OFFLINE test failed.:please do 'more crashinfo/tracelogs:smart_errors.log'.
+```
+
+- This is the **disk health check (S.M.A.R.T.) on the SSD**, not Smart Licensing.
+- `more crashinfo:tracelogs/smart_errors.log` shows `smartctl 7.1` output for `/dev/usb11`:
+  - model R9M2SH6Q240GQF72C, an M.2 SATA drive inside the SSD-240G enclosure
+  - firmware FW1367
+  - 14 power cycles, about 5 GB written
+- The drive is healthy:
+  - `SMART overall-health self-assessment test result: PASSED`
+  - `No Errors Logged`
+  - Reallocated sectors 0, uncorrectable 0, CRC errors 0
+  - 28 °C
+- Why it says "failed":
+  - The boot check runs about 0.3 seconds after the SMART service starts.
+  - At that point the drive reports `Offline data collection activity is in progress`, and `No self-tests have been logged`.
+  - The drive's offline test takes about 96 seconds. A new drive has no completed test on record, so the check reports a failure.
+  - **Conclusion: a false alarm caused by timing.**
+- **Turning it off:**
+  - There's no IOS-XE command for it.
+  - The check runs in the early boot stage (`IOSXEBOOT`), before the running config is loaded, so config can't stop it, and no documented option was found.
+  - It's best left on: it's the only health monitoring for the SSD.
+  - If it persists on later boots with no completed self-test logged, raise it with Cisco TAC.
+
+### 12. Container deployed and serving
+
+- With the Advantage licence, `app-hosting install` worked:
+  `hello installed successfully. Current state is DEPLOYED`.
+  IOx accepted the OCI-layout `docker save` tar, so `ioxclient` wasn't needed.
+- `activate` worked. It used the default profile: 1638 MB memory, 1480 CPU units (20%), 1 vCPU.
+- **`start` failed**: `% Error: Failed to place hello in running state. Current state is: STOPPED`.
+- Cause, seen in `show app-hosting detail appid hello`: IOx rewrites the image's start command and wraps it in single quotes, which broke the quotes already inside it.
+
+```
+Entry-point : /bin/sh -c 'echo 'Hello, World from Alpine on a Catalyst 9300X'; exec httpd ...'
+```
+
+  The shell ran only `echo Hello,` and exited.
+- **Fix:** moved the startup into [`container/start.sh`](../container/start.sh) with `ENTRYPOINT ["/start.sh"]`. Then rebuilt the image (still 0 fixable vulnerabilities) and ran `deactivate`, `uninstall`, `delete /force usbflash1:hello-alpine.tar`, `scp`, `verify /md5`, `install`, `activate`, `start`.
+- Result:
+  - `hello started successfully. Current state is: RUNNING`
+  - Entry-point `/start.sh`, IPv4 192.168.100.20 on `mgmt-bridge100`
+- Test from the laptop:
+  - `ping 192.168.100.20`: 0% loss, about 0.9 ms
+  - `curl http://192.168.100.20:8000/` returned `HTTP/1.1 200 OK` with the "Hello, World" page
+
 ## Lessons
 
 - Silence on the console doesn't mean the cable is broken: the switch may still be booting.
@@ -207,8 +278,9 @@ app-hosting appid hello
 - [x] Install the SSD: SSD-240G, ext pre-formatted.
 - [x] Upload `hello-alpine.tar` to `usbflash1:` (MD5 verified).
 - [x] IOx enabled; app-hosting infra healthy on the SSD; signature verification already off.
-- [ ] **Blocked:** install needs a DNA Advantage licence (switch has DNA Essentials). Decide how to licence, then `license boot level network-advantage addon dna-advantage` and reload.
-- [ ] `iox`, then `show app-hosting resource` / `show app-hosting infra`.
-- [ ] Set up networking for the container (AppGigabitEthernet or management interface).
-- [ ] Build the PoC image for amd64, install and start it.
+- [x] Licence raised to Network/DNA Advantage for lab testing (usage to be reported offline).
+- [x] Container `hello` RUNNING; `curl http://192.168.100.20:8000/` returns Hello, World.
+- [ ] Report licence usage offline, or revert to Essentials after testing.
+- [x] Container networking via the management port (192.168.100.20).
+- [x] Build the PoC image for amd64, install and start it.
 - [ ] Don't keep a single program holding the console port; use `screen -X` to share one session.
