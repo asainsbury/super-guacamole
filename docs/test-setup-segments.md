@@ -73,6 +73,8 @@ What this means for the container:
 
 ## 4. Addressing plan
 
+The full list, including ports and service ports, is in [lab-addressing.md](lab-addressing.md). That file is the single source; this table is a summary of it.
+
 | Network | VLAN | VRF | Subnet | Switch | Container | Pi | Laptop |
 |---|---|---|---|---|---|---|---|
 | Management (OOB) | — (Gi0/0) | Mgmt-vrf | 192.168.100.0/24 | .1 | .20 eth0 | .50 (USB NIC) | .10 |
@@ -109,7 +111,7 @@ Telemetry and syslog both go to `192.168.100.10`, which is only reachable over e
 |---|---|---|
 | 0 | Before the lab (with internet): fetch `otelcol-contrib`; install `socat`, `iperf3` and `python3` on the Pi | — |
 | 1 | Cabling: Gi0/0, laptop and the Pi's USB NIC into the unmanaged switch; the Pi's eth0 into `Twe1/0/1` with the GLC-TE | — |
-| 2 | Pi: VLAN interfaces, return routes, forwarding off, reflector services | `sudo bash pi-reflector-setup.sh` ([script](../configs/segments/pi-reflector-setup.sh)) |
+| 2 | Pi: build the SD card, then VLAN interfaces, return routes, forwarding off, reflector services | [pi-reflector-build.md](pi-reflector-build.md): `pi-reflector-setup.sh mgmt`, then `segments` |
 | 3 | Switch: VLANs, VRFs, SVIs, untrust ACL, AppGig trunk, Pi trunk | `scripts/switch-apply.sh configs/segments/switch-segments.cfg` |
 | 4 | Laptop: start the OTel collector (and the syslog collector, as now) | `otelcol-contrib --config configs/segments/otelcol-lab.yaml` |
 | 5 | Container: build and ship image 2.3; apply the segment app config; `reapply` | `build-image.sh`, `ship-image.sh`, `app-ctl.sh configure`, `reapply` |

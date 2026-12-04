@@ -1,0 +1,22 @@
+# cloud-init network-config for the Pi reflector: first boot only.
+# Raspberry Pi OS Trixie configures itself on first boot with cloud-init, which
+# reads this file from the SD card's FAT boot partition ("bootfs" on the Mac).
+#
+# Use: write the card with Raspberry Pi Imager (v2+; v1.x silently ignores
+# customisation on Trixie), re-insert it, and copy this file over
+# /Volumes/bootfs/network-config BEFORE the first boot:
+#   cp configs/segments/pi-network-config.yaml /Volumes/bootfs/network-config
+#
+# 192.168.100.51 is a temporary setup address on the lab management subnet. It
+# doesn't clash with .50, which the USB adapter takes in stage 1 of
+# pi-reflector-setup.sh. Stage 2 then turns eth0 into the VLAN trunk and
+# removes .51. No gateway: the lab is air-gapped.
+# cloud-init applies this once. Later changes: nmtui, nmcli or /etc/netplan/.
+network:
+  version: 2
+  ethernets:
+    eth0:
+      dhcp4: false
+      addresses:
+        - 192.168.100.51/24
+      optional: true

@@ -82,6 +82,8 @@ scripts/syslog-collector.sh start && scripts/clock-sync.sh
 | `docs/operations.md` | | Runbook for both tracks |
 | `docs/performance.md` | | Datasheet specs plus measured performance |
 | `docs/stability-and-logging.md` | | Error logging, failure modes and recovery times, power-cut tests |
+| `docs/lab-addressing.md` | | **Every lab IP, VLAN and port in one place** (lab-only ranges; check for clashes before joining a real network) |
+| `docs/pi-reflector-build.md` | | Pi 4 reflector build record: OS (Trixie Lite), headless first boot with a static setup IP, two-stage setup |
 | `docs/decisions.md` | | Decision log, with test status (D-001: Pi reflector with two NICs, not yet tested) |
 | `docs/test-setup-segments.md`, `test-topology.svg`, `configs/segments/` | | Design (not built yet): tests out of management, trusted and untrust segments; Pi reflector, laptop OTel receiver, trunk to a stack |
 | `docs/switch-capabilities.md` | | IOx/IOSP show commands, available features, Docker version, CVEs |
