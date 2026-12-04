@@ -4,7 +4,7 @@
 # Write the OS first (needs your password; the Imager's CLI mode stalls under
 # sudo on macOS, so use dd), e.g. for /dev/disk4:
 #   diskutil unmountDisk /dev/disk4
-#   xz -dc ~/Downloads/rpi/<date>-raspios-trixie-arm64-lite.img.xz | sudo dd of=/dev/rdisk4 bs=4m status=progress
+#   xz -dc ~/lab-images/raspios/<date>-raspios-trixie-arm64-lite.img.xz | sudo dd of=/dev/rdisk4 bs=4m status=progress
 # Then, with the card re-inserted (macOS mounts its FAT partition as "bootfs"):
 #   scripts/pi-prepare-card.sh                 # uses /Volumes/bootfs
 #   scripts/pi-prepare-card.sh /Volumes/bootfs
