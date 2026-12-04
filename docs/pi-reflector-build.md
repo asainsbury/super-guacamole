@@ -85,4 +85,6 @@ Stage 2 refuses to run while you're connected through `.51`, and refuses if stag
 | 2026-12-04 | Image downloaded: `2026-12-03-raspios-trixie-arm64-lite.img.xz` | SHA-256 verified |
 | 2026-12-04 | Tried Raspberry Pi Imager v2.0.11.1 `--cli` with `--cloudinit-userdata`/`--cloudinit-networkconfig` | Stalled: without root it waits idle; under `sudo` it never started writing. Switched to `dd` |
 | 2026-12-04 | Login decision D-002: `labadmin`, lab-only key `~/.ssh/lab_reflector_ed25519`, no password | Key created on the laptop |
-| 2026-12-04 | SD card (Verbatim 32 GB, `disk4`) written with `dd` | In progress |
+| 2026-12-04 | SD card (Verbatim 32 GB, `disk4`) written with `dd` | Done: `bootfs` 537 MB (FAT) and root 2.6 GB (Linux) partitions |
+| 2026-12-04 | `scripts/pi-prepare-card.sh` run, card ejected | All checks ok: hostname `reflector-pi`, user `labadmin` (key only), lab key present, no personal keys, eth0 `192.168.100.51/24`, kernel images present |
+| — | First boot and first login | Next: `ssh -i ~/.ssh/lab_reflector_ed25519 labadmin@192.168.100.51` |
