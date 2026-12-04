@@ -125,6 +125,7 @@ Switch syslog and the container's events (numbered starts flagged clean or **unc
 |---|---|
 | [deploy-guide.md](deploy-guide.md) | First-time setup: installing the SSD, the laptop connection, the licence, turning on IOx |
 | [operations.md](operations.md) | Runbook for both tracks: ship, patch, start, stop, roll back, logs |
+| [lab-addressing.md](lab-addressing.md) | Every lab IP, VLAN and port |
 | [performance.md](performance.md) | Datasheet specs and measured results |
 | [stability-and-logging.md](stability-and-logging.md) | Error logging, failure modes, power-cut tests |
 | [switch-capabilities.md](switch-capabilities.md) | IOx and IOSP show commands, available features, Docker version, CVEs |
