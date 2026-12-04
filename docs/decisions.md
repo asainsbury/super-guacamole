@@ -96,7 +96,7 @@ The laptop stays the telemetry receiver (OTel :4318, syslog :5514). It is **not*
 | Patch cables | 3 × Cat6: Pi trunk, Pi management, laptop to the unmanaged switch (Gi0/0 to the unmanaged switch uses the existing cable) |
 | Optional | The Pi 4 has no real-time clock: after a power-off it has no correct time until set (e.g. `sudo date -s` from the laptop). Reflectors only echo, so this affects only the Pi's own logs |
 
-Before the lab (needs internet): `sudo apt install -y socat iperf3 python3` on the Pi, and download `otelcol-contrib` (macOS arm64) on the laptop.
+Before the lab (needs internet): `sudo apt install -y socat iperf3 python3` on the Pi, and install the observability stack on the laptop ([observability/](../observability/README.md)).
 
 ### How we'll confirm it
 

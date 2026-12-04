@@ -34,7 +34,7 @@ The lab today is one flat management network: the laptop is cabled straight into
 | **5-port unmanaged gigabit switch** | The out-of-band management LAN: Gi0/0, the laptop and the Pi's management leg |
 | **USB Ethernet adapter for the Pi** | The Pi's management leg (`192.168.100.50`). Its built-in port is the trunk. Decision [D-001](decisions.md#d-001-pi-reflector-with-two-network-interfaces-option-b): USB 3, RTL8153 chipset |
 | 2 patch cables | Pi to the SFP, and Pi to the unmanaged switch |
-| **Fetched before the lab** (air-gapped) | `otelcol-contrib` for macOS arm64; on the Pi, `socat`, `iperf3` and `python3` (optionally a TWAMP-light reflector such as twampy) |
+| **Fetched before the lab** (air-gapped) | The laptop's observability stack (`otelcol-contrib`, Prometheus, Grafana: see [observability/](../observability/README.md)); on the Pi, `socat`, `iperf3` and `python3` (optionally a TWAMP-light reflector such as twampy) |
 | Optional: a 2nd copper SFP and USB NIC for the laptop | Puts the laptop in VLAN 20 or 30 as a client, for manual tests |
 
 No more switches are needed for the lab. The switch stack only comes in for the production-like step (section 7).
@@ -109,11 +109,11 @@ Telemetry and syslog both go to `192.168.100.10`, which is only reachable over e
 
 | Step | What | With |
 |---|---|---|
-| 0 | Before the lab (with internet): fetch `otelcol-contrib`; install `socat`, `iperf3` and `python3` on the Pi | — |
+| 0 | Before the lab (with internet): install the observability stack ([observability/](../observability/README.md)); install `socat`, `iperf3` and `python3` on the Pi | — |
 | 1 | Cabling: Gi0/0, laptop and the Pi's USB NIC into the unmanaged switch; the Pi's eth0 into `Twe1/0/1` with the GLC-TE | — |
 | 2 | Pi: build the SD card, then VLAN interfaces, return routes, forwarding off, reflector services | [pi-reflector-build.md](pi-reflector-build.md): `pi-reflector-setup.sh mgmt`, then `segments` |
 | 3 | Switch: VLANs, VRFs, SVIs, untrust ACL, AppGig trunk, Pi trunk | `scripts/switch-apply.sh configs/segments/switch-segments.cfg` |
-| 4 | Laptop: start the OTel collector (and the syslog collector, as now) | `otelcol-contrib --config configs/segments/otelcol-lab.yaml` |
+| 4 | Laptop: start the observability stack (and the syslog collector, as now) | `scripts/obs-stack.sh start`; Grafana "Lab probes" at http://127.0.0.1:3000 |
 | 5 | Container: build and ship image 2.3; apply the segment app config; `reapply` | `build-image.sh`, `ship-image.sh`, `app-ctl.sh configure`, `reapply` |
 | 6 | Code: 1.1.0 with the segment endpoints | `build-code.sh`, `ship-code.sh` |
 | 7 | Run the test plan below | — |
@@ -129,11 +129,11 @@ Telemetry and syslog both go to `192.168.100.10`, which is only reachable over e
 | 5 | VRFs are isolated | On the switch: `ping vrf USERS 10.130.0.50`, `ping vrf UNTRUST 10.120.0.50`, `show ip route vrf USERS` | Both pings fail; USERS has only 10.20/24 and 10.120/24 |
 | 6 | Untrust is send-only | From the Pi: `nc -z -w2 -s 10.130.0.50 10.30.0.20 8000`, `ping -I eth0.130 10.30.0.20` | Both fail; the ACL `deny … log` line appears in syslog |
 | 7 | Trusted exposes nothing | From the Pi: `nc -z -w2 -s 10.120.0.50 10.20.0.20 8000` | Fails: httpd is bound to eth0 only |
-| 8 | Telemetry goes only out of management | `lab-logs/otel/metrics.jsonl`; `tcpdump` on the Pi's eth0.120 and eth0.130 | Metrics for all 3 segments arrive at the laptop; no OTLP or syslog packets on the Pi's segment interfaces |
+| 8 | Telemetry goes only out of management | `lab-logs/obs/otel/metrics.jsonl` and Grafana; `tcpdump` on the Pi's eth0.120 and eth0.130 | Metrics for all 3 segments arrive at the laptop; no OTLP or syslog packets on the Pi's segment interfaces |
 | 9 | A segment fails and management reports it | Unplug the Pi's trunk cable (or `shut` Twe1/0/1) | trusted/untrust probes go to FAIL; `probe.up=0` metrics and syslog warnings still arrive over management |
 | 10 | The reflector goes down | Stop `reflector-http` on the Pi | Only the HTTP probes fail; ping and UDP stay OK |
 | 11 | Survives a power cut | As in [stability-and-logging.md](stability-and-logging.md) | Back in about 3–3½ min with all three segments; `unclean start` event |
-| 12 | The collector goes down | Stop `otelcol-contrib` on the laptop for 2 min, then start it | Probes keep running and `status.txt` stays current; metrics resume when the collector is back (the gap is expected: no buffering); no worker restarts |
+| 12 | The collector goes down | `scripts/obs-stack.sh stop`, wait 2 min, `start` | Probes keep running and `status.txt` stays current; metrics resume when the collector is back (the gap is expected: no buffering); no worker restarts |
 
 ## 7. Trunking into a switch stack: the production-like step
 
