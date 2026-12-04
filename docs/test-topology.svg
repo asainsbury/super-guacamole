@@ -1,0 +1,201 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1100" width="1200" height="1100" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#1f2328">
+  <defs>
+    <style>
+      .box { fill: #fff; stroke: #57606a; stroke-width: 1.5; }
+      .inner { fill: #f6f8fa; stroke: #8c959f; stroke-width: 1; }
+      .t { font-weight: 600; font-size: 13px; }
+      .h { font-weight: 600; font-size: 15px; }
+      .s { font-size: 11px; fill: #424a53; }
+      .xs { font-size: 10px; fill: #57606a; }
+      .m { font-family: Menlo, Consolas, monospace; font-size: 10.5px; fill: #1f2328; }
+      .g { fill: #1a7f37; } .r { fill: #cf222e; } .k { fill: #57606a; } .p { fill: #8250df; }
+    </style>
+  </defs>
+  <rect width="1200" height="1100" fill="#fff"/>
+  <text x="20" y="40" font-size="21" font-weight="600">Segmented test setup: three networks, results out of management only</text>
+  <text x="20" y="62" class="s">Lab simulation on one C9300X, one laptop and one Raspberry Pi. The C9300X plays the network (VRFs + gateways); the Pi plays the reflectors beyond each segment.</text>
+
+  <!-- ================= LAB PANEL ================= -->
+  <rect x="20" y="78" width="1160" height="692" rx="12" fill="#fcfcfd" stroke="#d0d7de"/>
+  <text x="36" y="100" class="xs" font-weight="600" letter-spacing="1">AIR-GAPPED LAB (BUILD THIS FIRST)</text>
+
+  <!-- Laptop -->
+  <rect class="box" x="40" y="112" width="260" height="140" rx="10"/>
+  <text x="54" y="134" class="t">Laptop · receiver + operations</text>
+  <text x="54" y="153" class="m">en5 192.168.100.10</text>
+  <text x="54" y="172" class="s"><tspan class="p" font-weight="600">OTel collector</tspan> :4318 OTLP/HTTP</text>
+  <text x="54" y="189" class="s"><tspan class="p" font-weight="600">syslog collector</tspan> :5514 (existing)</text>
+  <text x="54" y="206" class="s">SSH / SCP / console (existing scripts)</text>
+  <text x="54" y="223" class="s">mgmt reflector for the laptop path too</text>
+  <text x="54" y="240" class="xs">otelcol-contrib, downloaded before the lab</text>
+
+  <!-- OOB unmanaged switch -->
+  <rect class="inner" x="340" y="150" width="200" height="64" rx="8"/>
+  <text x="352" y="172" class="t">OOB management LAN</text>
+  <text x="352" y="190" class="s">5-port unmanaged switch (new)</text>
+  <text x="352" y="205" class="xs">192.168.100.0/24 · Mgmt-vrf side</text>
+  <path d="M300,174 L340,174" fill="none" stroke="#57606a" stroke-width="3"/>
+  <line x1="300" y1="196" x2="340" y2="196" stroke="#8250df" stroke-width="2.5" stroke-dasharray="5 3"/>
+
+  <!-- Pi -->
+  <rect class="box" x="930" y="112" width="230" height="330" rx="10"/>
+  <text x="944" y="134" class="t">Raspberry Pi · reflector</text>
+  <text x="944" y="156" class="s" font-weight="600">usb-eth (new USB NIC)</text>
+  <text x="944" y="172" class="m">192.168.100.50  mgmt</text>
+  <text x="944" y="196" class="s" font-weight="600">eth0 · 802.1Q trunk</text>
+  <text x="944" y="212" class="m"><tspan class="g">eth0.120</tspan> 10.120.0.50</text>
+  <text x="944" y="226" class="xs">  trusted-external (VRF USERS)</text>
+  <text x="944" y="242" class="m"><tspan class="r">eth0.130</tspan> 10.130.0.50</text>
+  <text x="944" y="256" class="xs">  untrust-external (VRF UNTRUST)</text>
+  <text x="944" y="282" class="s" font-weight="600">Reflector services (all IPs)</text>
+  <text x="944" y="299" class="s">ICMP echo</text>
+  <text x="944" y="315" class="s">TCP + HTTP :8080</text>
+  <text x="944" y="331" class="s">UDP echo :7 (socat)</text>
+  <text x="944" y="347" class="s">TWAMP-light :862 (optional)</text>
+  <text x="944" y="363" class="s">iperf3 :5201 (on demand)</text>
+  <text x="944" y="389" class="xs">ip_forward=0: a reflector, never a</text>
+  <text x="944" y="402" class="xs">path between USERS and UNTRUST.</text>
+  <text x="944" y="418" class="xs">Return routes: 10.20/24 via .120.1,</text>
+  <text x="944" y="431" class="xs">10.30/24 via .130.1</text>
+  <line x1="540" y1="182" x2="930" y2="182" stroke="#57606a" stroke-width="3"/>
+  <text x="700" y="175" class="xs">Pi USB Ethernet → OOB LAN</text>
+
+  <!-- Switch -->
+  <rect class="box" x="330" y="262" width="560" height="478" rx="12"/>
+  <text x="530" y="290" class="h">Cisco C9300X-12Y</text>
+  <text x="530" y="308" class="xs">VRF-lite + SVIs: plays the network / stack in the lab</text>
+
+  <rect class="inner" x="350" y="300" width="160" height="48" rx="6"/>
+  <text x="362" y="320" class="t">Gi0/0 · Mgmt-vrf</text>
+  <text x="362" y="338" class="m">192.168.100.1</text>
+  <line x1="430" y1="214" x2="430" y2="300" stroke="#57606a" stroke-width="3"/>
+
+  <!-- Container -->
+  <rect x="350" y="368" width="275" height="256" rx="10" fill="#fff" stroke="#24292f" stroke-width="1.5"/>
+  <text x="364" y="390" class="t">IOx app “hello” (image 2.3+)</text>
+  <circle cx="368" cy="408" r="5" class="k"/><text x="380" y="412" class="m">eth0 192.168.100.20  mgmt</text>
+  <circle cx="368" cy="426" r="5" class="g"/><text x="380" y="430" class="m">eth1 10.20.0.20  VLAN 20</text>
+  <circle cx="368" cy="444" r="5" class="r"/><text x="380" y="448" class="m">eth2 10.30.0.20  VLAN 30</text>
+  <text x="364" y="472" class="s">probes per segment (endpoints.conf)</text>
+  <text x="364" y="488" class="s"><tspan class="p" font-weight="600">results → OTLP + syslog, via eth0 only</tspan></text>
+  <text x="364" y="504" class="s">httpd :8000 bound to eth0 only</text>
+  <text x="364" y="524" class="xs">default gw 192.168.100.1 (eth0)</text>
+  <text x="364" y="538" class="m">10.120.0.0/24 via 10.20.0.1 eth1</text>
+  <text x="364" y="552" class="m">10.130.0.0/24 via 10.30.0.1 eth2</text>
+  <text x="364" y="574" class="xs">ip_forward=0 · cap NET_ADMIN (for the routes)</text>
+  <text x="364" y="590" class="xs">mgmt = test + telemetry · trusted = test</text>
+  <text x="364" y="604" class="xs">untrust = test, nothing inbound</text>
+  <line x1="420" y1="348" x2="420" y2="368" stroke="#57606a" stroke-width="3"/>
+  <text x="426" y="362" class="xs">mgmt-bridge</text>
+
+  <!-- AppGig trunk -->
+  <rect class="inner" x="350" y="644" width="275" height="46" rx="6"/>
+  <text x="362" y="663" class="t">AppGigabitEthernet1/0/1</text>
+  <text x="362" y="680" class="s">internal 10G · 802.1Q trunk 20,30</text>
+  <line x1="460" y1="624" x2="460" y2="644" stroke="#1a7f37" stroke-width="3"/>
+  <line x1="500" y1="624" x2="500" y2="644" stroke="#cf222e" stroke-width="3"/>
+  <path d="M625,660 L638,660 L638,428 L652,428" fill="none" stroke="#1a7f37" stroke-width="3"/>
+  <path d="M625,676 L644,676 L644,566 L652,566" fill="none" stroke="#cf222e" stroke-width="3"/>
+
+  <!-- VRFs -->
+  <rect x="652" y="368" width="222" height="120" rx="8" fill="#f3fbf5" stroke="#1a7f37" stroke-width="1.5"/>
+  <text x="664" y="390" class="t g">VRF USERS (trusted)</text>
+  <text x="664" y="410" class="m">Vlan20  10.20.0.1/24</text>
+  <text x="664" y="426" class="m">Vlan120 10.120.0.1/24</text>
+  <text x="664" y="448" class="xs">routes between its own SVIs only</text>
+  <text x="664" y="462" class="xs">no route to UNTRUST or Mgmt-vrf</text>
+  <text x="664" y="476" class="xs">no telemetry leaves this way</text>
+
+  <rect x="652" y="506" width="222" height="136" rx="8" fill="#fff5f5" stroke="#cf222e" stroke-width="1.5"/>
+  <text x="664" y="528" class="t r">VRF UNTRUST</text>
+  <text x="664" y="548" class="m">Vlan30  10.30.0.1/24</text>
+  <text x="664" y="564" class="m">Vlan130 10.130.0.1/24</text>
+  <text x="664" y="586" class="xs">ACL toward 10.30.0.20: replies only</text>
+  <text x="664" y="600" class="xs">(TCP established, echo-reply, UDP</text>
+  <text x="664" y="614" class="xs">from reflector ports). Nothing new</text>
+  <text x="664" y="628" class="xs">can reach the container from here.</text>
+
+  <!-- Pi trunk -->
+  <path d="M874,440 L906,440 L906,214 L930,214" fill="none" stroke="#1a7f37" stroke-width="3"/>
+  <path d="M874,580 L916,580 L916,244 L930,244" fill="none" stroke="#cf222e" stroke-width="3"/>
+  <text x="930" y="470" class="s" font-weight="600">Twe1/0/1 ⇄ Pi eth0</text>
+  <text x="930" y="486" class="s">802.1Q trunk 120,130</text>
+  <text x="930" y="502" class="xs">needs a 1G copper SFP (GLC-TE):</text>
+  <text x="930" y="516" class="xs">the 9300X-12Y has no copper downlinks</text>
+
+  <text x="346" y="716" class="xs">Twe1/0/12: spare SFP28 port, becomes the uplink trunk to the stack (below)</text>
+  <line x1="800" y1="740" x2="800" y2="770" stroke="#57606a" stroke-width="2" stroke-dasharray="6 4"/>
+
+  <!-- Paths legend -->
+  <text x="40" y="290" class="t">Test and telemetry paths</text>
+  <rect x="40" y="302" width="12" height="12" class="k"/><text x="60" y="312" class="s" font-weight="600">1 · Management test</text>
+  <text x="60" y="327" class="xs">eth0 → Gi0/0 → OOB LAN → Pi .50</text>
+  <text x="60" y="341" class="xs">and laptop .10 (directly on the LAN)</text>
+  <rect x="40" y="356" width="12" height="12" class="g"/><text x="60" y="366" class="s" font-weight="600">2 · Trusted test</text>
+  <text x="60" y="381" class="xs">eth1 → AppGig trunk → Vlan20 → VRF USERS</text>
+  <text x="60" y="395" class="xs">→ Vlan120 → Twe1/0/1 → Pi 10.120.0.50</text>
+  <rect x="40" y="410" width="12" height="12" class="r"/><text x="60" y="420" class="s" font-weight="600">3 · Untrust test (send only)</text>
+  <text x="60" y="435" class="xs">eth2 → AppGig trunk → Vlan30 → VRF UNTRUST</text>
+  <text x="60" y="449" class="xs">→ Vlan130 → Twe1/0/1 → Pi 10.130.0.50</text>
+  <rect x="40" y="464" width="12" height="12" class="p"/><text x="60" y="474" class="s" font-weight="600">4 · Results out of management</text>
+  <text x="60" y="489" class="xs">eth0 → laptop :4318 OTLP metrics (all 3</text>
+  <text x="60" y="503" class="xs">segments, labelled) + :5514 syslog events</text>
+
+  <text x="40" y="540" class="t">New kit for the lab</text>
+  <text x="40" y="560" class="s">• 1G copper SFP (GLC-TE) for the Pi port</text>
+  <text x="40" y="578" class="s">• 5-port unmanaged gigabit switch (OOB LAN)</text>
+  <text x="40" y="596" class="s">• USB Ethernet adapter for the Pi (mgmt leg)</text>
+  <text x="40" y="614" class="s">• 2 patch cables</text>
+  <text x="40" y="632" class="s">• Pi packages + otelcol-contrib, fetched</text>
+  <text x="40" y="646" class="s">   before the lab (it's air-gapped)</text>
+  <text x="40" y="672" class="xs">Optional: a 2nd copper SFP + USB NIC on the laptop</text>
+  <text x="40" y="686" class="xs">to act as a client in VLAN 20 or 30.</text>
+
+  <!-- ================= STACK PANEL ================= -->
+  <rect x="20" y="790" width="1160" height="290" rx="12" fill="#fcfcfd" stroke="#d0d7de"/>
+  <text x="36" y="812" class="xs" font-weight="600" letter-spacing="1">NEXT: TRUNK INTO A SWITCH STACK (PSEUDO NETWORK)</text>
+
+  <rect class="box" x="40" y="830" width="330" height="226" rx="10"/>
+  <text x="54" y="852" class="t">C9300X-12Y (access role)</text>
+  <text x="54" y="874" class="s">Container unchanged: eth0/eth1/eth2, same IPs</text>
+  <text x="54" y="892" class="s">AppGig1/0/1 trunk 20,30 (unchanged)</text>
+  <text x="54" y="910" class="s"><tspan font-weight="600">Remove</tspan> Vlan20/30/120/130 SVIs and VRFs:</text>
+  <text x="54" y="926" class="s">the gateways move to the stack</text>
+  <text x="54" y="948" class="m">Twe1/0/12  switchport mode trunk</text>
+  <text x="54" y="962" class="m">  switchport trunk allowed vlan 20,30</text>
+  <text x="54" y="984" class="s">Gi0/0 → stack access port in the mgmt VLAN</text>
+  <text x="54" y="1000" class="m">ip route vrf Mgmt-vrf 0.0.0.0 0.0.0.0 &lt;mgmt gw&gt;</text>
+  <text x="54" y="1022" class="xs">container app-default-gateway → the mgmt gw, so</text>
+  <text x="54" y="1036" class="xs">telemetry reaches a collector beyond the mgmt LAN</text>
+
+  <line x1="370" y1="900" x2="520" y2="900" stroke="#1a7f37" stroke-width="3"/>
+  <line x1="370" y1="907" x2="520" y2="907" stroke="#cf222e" stroke-width="3"/>
+  <text x="380" y="890" class="xs">802.1Q trunk 20,30 (Twe1/0/12)</text>
+  <line x1="370" y1="990" x2="520" y2="990" stroke="#57606a" stroke-width="3"/>
+  <text x="380" y="980" class="xs">Gi0/0 → access VLAN MGMT</text>
+
+  <rect class="box" x="520" y="830" width="340" height="226" rx="10"/>
+  <text x="534" y="852" class="t">Switch stack (distribution / core)</text>
+  <text x="534" y="876" class="s"><tspan class="g" font-weight="600">VRF USERS</tspan>: Vlan20 10.20.0.1 → users network</text>
+  <text x="534" y="896" class="s"><tspan class="r" font-weight="600">VRF UNTRUST</tspan>: Vlan30 10.30.0.1 → internet</text>
+  <text x="534" y="910" class="s">    edge / firewall (replies-only ACL here)</text>
+  <text x="534" y="932" class="s"><tspan font-weight="600">MGMT</tspan>: access port for Gi0/0, gateway for the</text>
+  <text x="534" y="946" class="s">    mgmt subnet, route to the collector</text>
+  <text x="534" y="972" class="xs">Keep the lab's gateway IPs (.1) on the stack, and the</text>
+  <text x="534" y="986" class="xs">container and its endpoints don't change at all.</text>
+  <text x="534" y="1008" class="xs">Trunk hygiene: allowed-VLAN list only, nonegotiate,</text>
+  <text x="534" y="1022" class="xs">STP root on the stack, native VLAN unused.</text>
+
+  <line x1="860" y1="880" x2="910" y2="880" stroke="#1a7f37" stroke-width="3"/>
+  <line x1="860" y1="930" x2="910" y2="930" stroke="#cf222e" stroke-width="3"/>
+  <line x1="860" y1="990" x2="910" y2="990" stroke="#57606a" stroke-width="3"/>
+  <rect class="inner" x="910" y="830" width="250" height="226" rx="10"/>
+  <text x="924" y="852" class="t">Pseudo network beyond</text>
+  <text x="924" y="882" class="s g" font-weight="600">users: trusted reflectors</text>
+  <text x="924" y="898" class="xs">(the Pi on a users VLAN)</text>
+  <text x="924" y="932" class="s r" font-weight="600">edge: untrust reflectors</text>
+  <text x="924" y="948" class="xs">(the Pi on an "internet" VLAN)</text>
+  <text x="924" y="992" class="s" font-weight="600">mgmt: reflector + collectors</text>
+  <text x="924" y="1008" class="xs">OTel + syslog on the laptop, or the</text>
+  <text x="924" y="1022" class="xs">real collectors later</text>
+</svg>
