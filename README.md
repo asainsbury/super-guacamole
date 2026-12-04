@@ -82,6 +82,7 @@ scripts/syslog-collector.sh start && scripts/clock-sync.sh
 | `docs/operations.md` | | Runbook for both tracks |
 | `docs/performance.md` | | Datasheet specs plus measured performance |
 | `docs/stability-and-logging.md` | | Error logging, failure modes and recovery times, power-cut tests |
+| `docs/test-setup-segments.md`, `test-topology.svg`, `configs/segments/` | | Design (not built yet): tests out of management, trusted and untrust segments; Pi reflector, laptop OTel receiver, trunk to a stack |
 | `docs/switch-capabilities.md` | | IOx/IOSP show commands, available features, Docker version, CVEs |
 | `docs/console-access.md` | | Log of the lab bring-up |
 

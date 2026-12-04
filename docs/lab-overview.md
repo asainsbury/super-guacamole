@@ -113,6 +113,8 @@ Switch syslog and the container's events (numbered starts flagged clean or **unc
 
 ## Open items
 
+- Next design, not built yet: tests out of three segments (management, trusted, untrust), with results only out of management. See [test-setup-segments.md](test-setup-segments.md).
+
 - The switch clock resets to about 4 min fast after a power cut, with no NTP source in the lab: run `scripts/clock-sync.sh` after every power-on.
 - The Advantage licence's usage has to be reported offline (acknowledgement due within 89 days of 2026-12-03), or the switch moved back to Essentials (which ends app hosting).
 - Before production, upgrade IOS-XE past the affected 17.12.x releases and confirm the Docker and runc fix status with Cisco.
