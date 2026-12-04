@@ -1,0 +1,30 @@
+# tinyproxy config for the lab apt proxy (template: scripts/apt-proxy.sh fills
+# in @LISTEN@, @DIR@ and @ALLOW_FILE@). Gives the air-gapped Pi package
+# updates through the laptop, and nothing else:
+#   - listens only on the laptop's lab address
+#   - accepts only the Pi's management addresses
+#   - forwards only to the domains in allow-domains.txt (default deny)
+# The Pi points apt at it with /etc/apt/apt.conf.d/80lab-proxy.
+Port 3128
+Listen @LISTEN@
+Timeout 600
+MaxClients 20
+
+Allow 127.0.0.1
+Allow 192.168.100.50
+Allow 192.168.100.51
+
+# Default deny: only hosts matching allow-domains.txt are reachable.
+FilterDefaultDeny Yes
+FilterURLs Off
+FilterType ere
+FilterCaseSensitive Off
+Filter "@ALLOW_FILE@"
+
+# HTTPS (CONNECT) only to port 443, for any repo that uses https.
+ConnectPort 443
+
+DisableViaHeader Yes
+LogLevel Info
+LogFile "@DIR@/tinyproxy.log"
+PidFile "@DIR@/tinyproxy.pid"

@@ -1,0 +1,3 @@
+^deb\.debian\.org$
+^security\.debian\.org$
+^archive\.raspberrypi\.com$

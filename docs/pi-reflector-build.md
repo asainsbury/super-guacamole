@@ -24,10 +24,11 @@ This is the method actually used (2026-12-04). It needs **no** Imager customisat
 
 1. **Download and verify the image.** Raspberry Pi OS Lite 64-bit, Trixie. Used: `2026-12-03-raspios-trixie-arm64-lite.img.xz`, SHA-256 `3a4800abdda8e8fe9da73ae838f92a92ce0026d39929725425bdb3beca3bc533`.
    ```sh
-   mkdir -p ~/Downloads/rpi && cd ~/Downloads/rpi
+   mkdir -p ~/lab-images/raspios && cd ~/lab-images/raspios
    U=$(curl -sIL -o /dev/null -w '%{url_effective}' https://downloads.raspberrypi.com/raspios_lite_arm64_latest)
    curl -fLO "$U" && curl -fLO "$U.sha256" && shasum -a 256 -c "$(basename "$U").sha256"
    ```
+   The copy is kept in `~/lab-images/raspios/`, outside Downloads and outside the repo. To rebuild a card, skip the download and start at step 2. Re-check it first with `shasum -a 256 -c *.sha256` in that folder.
 2. **Find the card and unmount it.** On 2026-12-04 it was `disk4`, a 31.3 GB "Verbatim SD", the only external removable disk. **Check every time:** writing to the wrong disk destroys it.
    ```sh
    diskutil list external
@@ -35,7 +36,7 @@ This is the method actually used (2026-12-04). It needs **no** Imager customisat
    ```
 3. **Write the OS.** This needs your Mac password. Use `dd`, because Raspberry Pi Imager's `--cli` mode stalled under `sudo` on macOS: it never started writing.
    ```sh
-   xz -dc ~/Downloads/rpi/2026-12-03-raspios-trixie-arm64-lite.img.xz | sudo dd of=/dev/rdisk4 bs=4m status=progress
+   xz -dc ~/lab-images/raspios/2026-12-03-raspios-trixie-arm64-lite.img.xz | sudo dd of=/dev/rdisk4 bs=4m status=progress
    ```
    If macOS says the disk isn't readable afterwards, click **Ignore**: that's the Linux root partition.
 4. **Add the first-boot config.** Re-insert the card if `bootfs` isn't mounted, then run:
@@ -46,7 +47,7 @@ This is the method actually used (2026-12-04). It needs **no** Imager customisat
 
 cloud-init applies both files **once**, on the first boot.
 
-**No internet on first boot.** The static `.51` address means `apt install socat iperf3` needs internet added later: for example, a temporary DHCP connection with `nmtui`, or the Mac's Internet Sharing over Ethernet. Python is already in the image, so the HTTP reflector works without it.
+**No internet on the Pi.** It gets packages through the laptop's apt proxy; see [Updating packages](#updating-packages). Python is already in the image, so the HTTP reflector works without any install.
 
 **Alternative: the Imager GUI.** Write the OS with Raspberry Pi Imager (v2+), with no customisation, then run step 4. Imager v1.x is reported to ignore customisation on Trixie.
 
@@ -55,7 +56,8 @@ cloud-init applies both files **once**, on the first boot.
 1. Cable the Pi's built-in port to the laptop, directly or through the unmanaged switch. The laptop stays on `192.168.100.10`.
 2. Run `ssh -i ~/.ssh/lab_reflector_ed25519 labadmin@192.168.100.51`. Allow 1–2 minutes for the first boot, since cloud-init runs then.
 3. Fallback if `.51` doesn't answer: run `ssh -i ~/.ssh/lab_reflector_ed25519 labadmin@reflector-pi.local` over a direct cable. This uses IPv6 link-local and mDNS, and depends on `avahi-daemon` running on the Pi, which isn't confirmed for Trixie Lite.
-4. Copy the setup script across: `scp -i ~/.ssh/lab_reflector_ed25519 configs/segments/pi-reflector-setup.sh labadmin@192.168.100.51:`.
+4. Update and install the reflector packages (`socat`, `iperf3`) through the laptop's proxy. From the laptop, run `scripts/apt-proxy.sh start`, then `PI=192.168.100.51 scripts/pi-update.sh --install`, then `scripts/apt-proxy.sh stop`. See [Updating packages](#updating-packages).
+5. Copy the setup script across: `scp -i ~/.ssh/lab_reflector_ed25519 configs/segments/pi-reflector-setup.sh labadmin@192.168.100.51:`.
 
 ## 3. Configure in two stages
 
@@ -77,6 +79,39 @@ Stage 2 refuses to run while you're connected through `.51`, and refuses if stag
 - From the switch, once [switch-segments.cfg](../configs/segments/switch-segments.cfg) is applied: `ping vrf USERS 10.120.0.50` and `ping vrf UNTRUST 10.130.0.50`.
 - Then the D-001 checklist and the test plan in [test-setup-segments.md](test-setup-segments.md).
 
+## Updating packages
+
+The Pi stays air-gapped: it has no default route and no NAT. The laptop runs a small **apt proxy** ([tinyproxy](https://tinyproxy.github.io/)) on its lab address, and fetches from the internet over its own Wi-Fi. The Pi's apt is pointed at that proxy, and nothing else on the Pi can get out.
+
+| Control | Setting |
+|---|---|
+| Listens on | `192.168.100.10:3128` only: the lab interface, not Wi-Fi |
+| Accepts | `192.168.100.50` and `.51` only (the Pi) |
+| Forwards to | only [allow-domains.txt](../configs/lab-apt-proxy/allow-domains.txt): `deb.debian.org`, `security.debian.org`, `archive.raspberrypi.com`. Everything else gets `403` |
+| HTTPS | `CONNECT` to port 443 only |
+| Laptop routing | macOS IP forwarding stays **off**; `apt-proxy.sh start` refuses to run if it's on |
+| Runs | only while you update: start it, update, stop it |
+
+Config: [tinyproxy.conf.in](../configs/lab-apt-proxy/tinyproxy.conf.in). The rendered config and log go in `lab-logs/apt-proxy/`, which is git-ignored.
+
+From the laptop, with the lab cable in and Wi-Fi on:
+
+```sh
+scripts/apt-proxy.sh start      # needs 192.168.100.10 on the lab interface
+scripts/apt-proxy.sh test       # Debian 200, Raspberry Pi 200, example.com 403
+scripts/pi-update.sh            # Pi at .50; first boot: PI=192.168.100.51 scripts/pi-update.sh --install
+scripts/apt-proxy.sh log        # what the Pi fetched, and anything refused
+scripts/apt-proxy.sh stop
+```
+
+`pi-update.sh` logs in with the lab key ([D-002](decisions.md#d-002-isolated-lab-login-on-the-pi)) and does three things:
+
+1. **Sets the Pi's clock from the laptop.** The Pi 4 has no battery-backed clock. Without NTP it boots with a stale time, and apt rejects repository signatures that seem to be from the future.
+2. **Writes `/etc/apt/apt.conf.d/80lab-proxy`**, which points `Acquire::http::Proxy` and `Acquire::https::Proxy` at `http://192.168.100.10:3128`.
+3. **Runs `apt-get update` and `full-upgrade`.** With `--install`, it also installs `socat`, `iperf3` and `python3`. It tells you if a reboot is needed.
+
+To add a repository, add its host to `allow-domains.txt` (as an anchored regex) and restart the proxy.
+
 ## Build log
 
 | Date | What | Result |
@@ -87,4 +122,6 @@ Stage 2 refuses to run while you're connected through `.51`, and refuses if stag
 | 2026-12-04 | Login decision D-002: `labadmin`, lab-only key `~/.ssh/lab_reflector_ed25519`, no password | Key created on the laptop |
 | 2026-12-04 | SD card (Verbatim 32 GB, `disk4`) written with `dd` | Done: `bootfs` 537 MB (FAT) and root 2.6 GB (Linux) partitions |
 | 2026-12-04 | `scripts/pi-prepare-card.sh` run, card ejected | All checks ok: hostname `reflector-pi`, user `labadmin` (key only), lab key present, no personal keys, eth0 `192.168.100.51/24`, kernel images present |
+| 2026-12-04 | Image and checksum moved to `~/lab-images/raspios/` (kept for rebuilds) | SHA-256 re-verified |
+| 2026-12-04 | Apt proxy (`scripts/apt-proxy.sh`), tested on the laptop's loopback, because the lab cable wasn't in | `deb.debian.org` 200, `archive.raspberrypi.com` 200, `example.com` 403 (refused by the filter) |
 | — | First boot and first login | Next: `ssh -i ~/.ssh/lab_reflector_ed25519 labadmin@192.168.100.51` |

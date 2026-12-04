@@ -12,8 +12,9 @@
 #     -> eth0 becomes the 802.1Q trunk (.51 goes), VLANs 120/130, forwarding
 #        off, reflector services.
 #
-# Before the lab (needs internet), install the packages:
-#   sudo apt update && sudo apt full-upgrade -y && sudo apt install -y socat iperf3 python3
+# Packages (socat iperf3 python3) come through the laptop's apt proxy; from the
+# laptop, before stage 2:
+#   scripts/apt-proxy.sh start && scripts/pi-update.sh --install
 #
 # Network:
 #   usb NIC    192.168.100.50/24 on the out-of-band management LAN
