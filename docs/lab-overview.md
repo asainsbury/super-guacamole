@@ -113,7 +113,7 @@ Switch syslog and the container's events (numbered starts flagged clean or **unc
 
 ## Open items
 
-- Next design, not built yet: tests out of three segments (management, trusted, untrust), with results only out of management. See [test-setup-segments.md](test-setup-segments.md).
+- Next design, not built yet: tests out of three segments (management, trusted, untrust), with results only out of management. See [test-setup-segments.md](test-setup-segments.md). Hardware decision [D-001](decisions.md) (Pi with two NICs) is decided but not yet tested, and the kit is to be bought.
 
 - The switch clock resets to about 4 min fast after a power cut, with no NTP source in the lab: run `scripts/clock-sync.sh` after every power-on.
 - The Advantage licence's usage has to be reported offline (acknowledgement due within 89 days of 2026-12-03), or the switch moved back to Essentials (which ends app hosting).

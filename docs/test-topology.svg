@@ -144,7 +144,7 @@
   <text x="40" y="540" class="t">New kit for the lab</text>
   <text x="40" y="560" class="s">• 1G copper SFP (GLC-TE) for the Pi port</text>
   <text x="40" y="578" class="s">• 5-port unmanaged gigabit switch (OOB LAN)</text>
-  <text x="40" y="596" class="s">• USB Ethernet adapter for the Pi (mgmt leg)</text>
+  <text x="40" y="596" class="s">• USB Ethernet adapter for the Pi (mgmt leg, D-001)</text>
   <text x="40" y="614" class="s">• 2 patch cables</text>
   <text x="40" y="632" class="s">• Pi packages + otelcol-contrib, fetched</text>
   <text x="40" y="646" class="s">   before the lab (it's air-gapped)</text>
