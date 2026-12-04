@@ -4,7 +4,44 @@ Decisions about the PoC, newest first. Each one records what was chosen, what el
 
 | # | Decision | Date | Status |
 |---|---|---|---|
+| [D-002](#d-002-isolated-lab-login-on-the-pi) | Isolated lab login on the Pi: dedicated user, lab-only key, no password | 2026-12-04 | **Decided, not yet tested** |
 | [D-001](#d-001-pi-reflector-with-two-network-interfaces-option-b) | Pi reflector with two network interfaces (Option B) | 2026-12-04 | **Decided, not yet tested** |
+
+---
+
+## D-002: Isolated lab login on the Pi
+
+**Status:** Decided, not yet tested.
+**Context:** [pi-reflector-build.md](pi-reflector-build.md). The Pi runs headless (no screen or keyboard), and Raspberry Pi OS Trixie Lite has no default user, so a login has to be created at first boot through cloud-init.
+
+### Decision
+
+| | |
+|---|---|
+| User | **`labadmin`**: a dedicated lab account, not anyone's personal username |
+| Authentication | **SSH key only**, with a **lab-only key** `~/.ssh/lab_reflector_ed25519` (comment `lab-reflector`), made just for the lab. No password (`lock_passwd: true`), `ssh_pwauth: false` |
+| Privilege | Passwordless `sudo`; **root login off** (`disable_root: true`) |
+| Where it's defined | [configs/segments/pi-user-data.yaml](../configs/segments/pi-user-data.yaml), a template with a key placeholder, rendered onto the card by `scripts/pi-prepare-card.sh`. The script refuses to continue if any personal key ends up in `user-data` |
+
+### Options considered
+
+| Option | Why not chosen |
+|---|---|
+| The operator's personal user and personal SSH key | Ties the lab to a personal identity, and spreads the personal key to lab kit. This was set up first and then **withdrawn before anything was written to the card** |
+| Lab user with a password only | The password sits (hashed) on the card, and has to be typed at each login |
+| Lab user with a key and a fallback password | More resilient if the key is lost, but more exposure. Reflashing the card is cheap (minutes), so the fallback isn't worth it |
+
+### Consequences
+
+- **The lab key is the only way in.** If it's lost, reflash the card (about 5 minutes).
+- The key has **no passphrase**, so the scripts can use it. Anyone with the file can log in. Add a passphrase with `ssh-keygen -p -f ~/.ssh/lab_reflector_ed25519` if needed.
+- **The key never goes in the repo.** Only the template, with `LAB_PUBLIC_KEY`, does.
+
+### How we'll confirm it
+
+- [ ] `ssh -i ~/.ssh/lab_reflector_ed25519 labadmin@192.168.100.51` works after the first boot
+- [ ] Password login is refused: `ssh -o PubkeyAuthentication=no labadmin@192.168.100.51` fails
+- [ ] `sudo -n true` works as labadmin; `ssh root@…` is refused
 
 ---
 

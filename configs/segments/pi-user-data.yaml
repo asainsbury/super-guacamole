@@ -1,0 +1,23 @@
+#cloud-config
+# Template: cloud-init user-data for the Pi reflector, first boot only.
+# scripts/pi-prepare-card.sh renders it onto the SD card's boot partition,
+# replacing LAB_PUBLIC_KEY with ~/.ssh/lab_reflector_ed25519.pub.
+# Never commit a rendered copy (it holds the key).
+#
+# Isolated lab account (decision D-002): a dedicated user, a lab-only SSH key,
+# no password, root login off. Nothing from anyone's personal account.
+hostname: reflector-pi
+manage_etc_hosts: true
+timezone: Australia/Melbourne
+users:
+  - name: labadmin
+    groups: users,adm,netdev,video,plugdev,gpio,sudo
+    shell: /bin/bash
+    lock_passwd: true
+    sudo: ALL=(ALL) NOPASSWD:ALL
+    ssh_authorized_keys:
+      - LAB_PUBLIC_KEY
+ssh_pwauth: false
+disable_root: true
+runcmd:
+  - systemctl enable --now ssh
