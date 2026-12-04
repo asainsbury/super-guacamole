@@ -1,0 +1,73 @@
+# Decision log
+
+Decisions about the PoC, newest first. Each one records what was chosen, what else was considered, and its test status. A decision stays **Decided, not yet tested** until the lab proves it. Then it becomes **Confirmed**, or is replaced by a new entry.
+
+| # | Decision | Date | Status |
+|---|---|---|---|
+| [D-001](#d-001-pi-reflector-with-two-network-interfaces-option-b) | Pi reflector with two network interfaces (Option B) | 2026-12-04 | **Decided, not yet tested** |
+
+---
+
+## D-001: Pi reflector with two network interfaces (Option B)
+
+**Status:** Decided, not yet tested. The hardware is to be bought.
+**Context:** [test-setup-segments.md](test-setup-segments.md), [test-topology.svg](test-topology.svg)
+
+### Decision
+
+The Raspberry Pi reflector gets **two network interfaces**:
+
+| Pi interface | Connects to | Carries | Address |
+|---|---|---|---|
+| Built-in Ethernet `eth0` | C9300X `TwentyFiveGigE1/0/1`, through a 1G copper SFP (GLC-TE) | 802.1Q trunk, VLANs 120 and 130 | `10.120.0.50` (eth0.120), `10.130.0.50` (eth0.130) |
+| **USB 3 gigabit Ethernet adapter** | 5-port unmanaged switch: the out-of-band management LAN, with Gi0/0 and the laptop | Untagged management | `192.168.100.50` |
+
+The laptop stays the telemetry receiver (OTel :4318, syslog :5514). It is **not** the management reflector.
+
+### Options considered
+
+| Option | Summary | Why not chosen |
+|---|---|---|
+| **A**: Pi with one interface, the laptop as management reflector | Pi on the trunk only; laptop stays cabled straight into Gi0/0; no unmanaged switch | The management test target and the telemetry receiver would be the same box. If the laptop fails, both go together, and management tests never leave a single host. Less like production |
+| **B**: Pi with two interfaces (**chosen**) | Built-in port as the trunk; USB adapter on the management LAN; unmanaged switch behind Gi0/0 | — |
+| **C**: Pi with one interface carrying all three networks | Gi0/0 and the laptop patched into front ports, so management runs over the data plane | Two more copper SFPs, and management would depend on the data plane, which defeats out-of-band management |
+
+### Why B
+
+- The management, trusted and untrust tests each target a reflector **separate from the collector**, as in production.
+- Losing the reflector (for example in test plan step 10) doesn't take telemetry with it, and losing the laptop doesn't remove the test target.
+- Management stays **out of band**: it only uses Gi0/0, never the front ports.
+
+### Consequences
+
+- More kit: a USB Ethernet adapter and a 5-port unmanaged switch (see the shopping list below).
+- The laptop moves from Gi0/0 to the unmanaged switch. Its address (`192.168.100.10`) doesn't change.
+- **The Pi sits in three networks, so it must never route between them.** `pi-reflector-setup.sh` sets `ip_forward=0` and `rp_filter=1`, and test plan steps 5–7 check the isolation.
+- `pi-reflector-setup.sh` assumes the USB adapter shows up as `eth1` (`MGMT_IF`). Check with `ip link` the first time.
+
+### Shopping list
+
+| Item | Spec / notes |
+|---|---|
+| Raspberry Pi | **Pi 5 (4 GB)**, or a Pi 4 (4 GB). Both have built-in gigabit Ethernet and USB 3 |
+| Power supply | Official Raspberry Pi USB-C supply (27 W for a Pi 5, 15 W for a Pi 4) |
+| microSD card | 32 GB or more, A2 class, flashed with Raspberry Pi OS Lite (64-bit, Bookworm) **before** the lab |
+| Case | With a fan or heatsink (a Pi 5 under sustained iperf3 runs warm) |
+| **USB 3 gigabit Ethernet adapter** | **Realtek RTL8153** chipset (in-kernel `r8152` driver, works out of the box on Raspberry Pi OS). ASIX AX88179 also works. Plug it into a **blue USB 3 port**. Avoid USB 2-only or 2.5G adapters that need extra drivers |
+| 1G copper SFP | Cisco **GLC-TE** (1000BASE-T), for the Pi's trunk on `Twe1/0/1`. Check it's supported in the C9300X-12Y SFP28 ports first. Fallback: SFP-10G-T-X |
+| 5-port unmanaged gigabit switch | Any basic desktop switch, for the out-of-band management LAN |
+| Patch cables | 3 × Cat6: Pi trunk, Pi management, laptop to the unmanaged switch (Gi0/0 to the unmanaged switch uses the existing cable) |
+| Optional | Pi 5 RTC battery, so the Pi keeps time across power-offs in the air-gapped lab |
+
+Before the lab (needs internet): `sudo apt install -y socat iperf3 python3` on the Pi, and download `otelcol-contrib` (macOS arm64) on the laptop.
+
+### How we'll confirm it
+
+D-001 is **Confirmed** when these pass in the lab:
+
+- [ ] The USB adapter comes up at 1 Gb/s with no extra drivers (`ethtool eth1`, `ip -br link`)
+- [ ] The GLC-TE links at 1 Gb/s in `Twe1/0/1` (`show interfaces status`, `show interfaces transceiver`)
+- [ ] The container reaches the Pi on all three addresses: test plan step 3
+- [ ] The Pi doesn't route between segments: test plan steps 5–7
+- [ ] Telemetry still arrives with the Pi unplugged: test plan step 9
+- [ ] Probes keep running with the laptop's collector stopped: test plan step 12

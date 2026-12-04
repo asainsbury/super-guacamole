@@ -2,6 +2,8 @@
 
 **Status: design, not built yet.** The configs in [configs/segments/](../configs/segments/) are drafts. Items still to check on the switch are listed in section 9.
 
+**Decided, not yet tested:** the Pi reflector has **two network interfaces**, its built-in port as the trunk and a USB Ethernet adapter on the management LAN ([D-001](decisions.md#d-001-pi-reflector-with-two-network-interfaces-option-b), with the shopping list).
+
 ![Segmented test topology](test-topology.svg)
 
 ## 1. What we want
@@ -30,7 +32,7 @@ The lab today is one flat management network: the laptop is cabled straight into
 |---|---|
 | **1G copper SFP (GLC-TE)** | The C9300X-12Y has only SFP28 ports. The Pi needs a copper port. Check the module is supported (section 9) |
 | **5-port unmanaged gigabit switch** | The out-of-band management LAN: Gi0/0, the laptop and the Pi's management leg |
-| **USB Ethernet adapter for the Pi** | The Pi's management leg (`192.168.100.50`). Its built-in port is the trunk |
+| **USB Ethernet adapter for the Pi** | The Pi's management leg (`192.168.100.50`). Its built-in port is the trunk. Decision [D-001](decisions.md#d-001-pi-reflector-with-two-network-interfaces-option-b): USB 3, RTL8153 chipset |
 | 2 patch cables | Pi to the SFP, and Pi to the unmanaged switch |
 | **Fetched before the lab** (air-gapped) | `otelcol-contrib` for macOS arm64; on the Pi, `socat`, `iperf3` and `python3` (optionally a TWAMP-light reflector such as twampy) |
 | Optional: a 2nd copper SFP and USB NIC for the laptop | Puts the laptop in VLAN 20 or 30 as a client, for manual tests |
@@ -129,6 +131,7 @@ Telemetry and syslog both go to `192.168.100.10`, which is only reachable over e
 | 9 | A segment fails and management reports it | Unplug the Pi's trunk cable (or `shut` Twe1/0/1) | trusted/untrust probes go to FAIL; `probe.up=0` metrics and syslog warnings still arrive over management |
 | 10 | The reflector goes down | Stop `reflector-http` on the Pi | Only the HTTP probes fail; ping and UDP stay OK |
 | 11 | Survives a power cut | As in [stability-and-logging.md](stability-and-logging.md) | Back in about 3–3½ min with all three segments; `unclean start` event |
+| 12 | The collector goes down | Stop `otelcol-contrib` on the laptop for 2 min, then start it | Probes keep running and `status.txt` stays current; metrics resume when the collector is back (the gap is expected: no buffering); no worker restarts |
 
 ## 7. Trunking into a switch stack: the production-like step
 
