@@ -27,7 +27,7 @@
   <text x="54" y="189" class="s"><tspan class="p" font-weight="600">syslog collector</tspan> :5514 (existing)</text>
   <text x="54" y="206" class="s">SSH / SCP / console (existing scripts)</text>
   <text x="54" y="223" class="s">mgmt reflector for the laptop path too</text>
-  <text x="54" y="240" class="xs">otelcol-contrib, downloaded before the lab</text>
+  <text x="54" y="240" class="xs">→ Prometheus → Grafana, native (observability/)</text>
 
   <!-- OOB unmanaged switch -->
   <rect class="inner" x="340" y="150" width="200" height="64" rx="8"/>
@@ -146,7 +146,7 @@
   <text x="40" y="578" class="s">• 5-port unmanaged gigabit switch (OOB LAN)</text>
   <text x="40" y="596" class="s">• USB Ethernet adapter for the Pi (mgmt leg, D-001)</text>
   <text x="40" y="614" class="s">• 2 patch cables</text>
-  <text x="40" y="632" class="s">• Pi packages + otelcol-contrib, fetched</text>
+  <text x="40" y="632" class="s">• Pi packages + observability stack, fetched</text>
   <text x="40" y="646" class="s">   before the lab (it's air-gapped)</text>
   <text x="40" y="672" class="xs">Optional: a 2nd copper SFP + USB NIC on the laptop</text>
   <text x="40" y="686" class="xs">to act as a client in VLAN 20 or 30.</text>

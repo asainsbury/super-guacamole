@@ -11,7 +11,7 @@ The single list of every IP address and VLAN used in the lab. Configs and docs i
 | Address | Device / interface | Status |
 |---|---|---|
 | 192.168.100.1 | C9300X `GigabitEthernet0/0` (Mgmt-vrf) | In use |
-| 192.168.100.10 | Laptop USB Ethernet (`en5`): SSH/SCP, syslog collector :5514, OTel collector :4318, apt proxy :3128 (only while updating the Pi) | In use |
+| 192.168.100.10 | Laptop USB Ethernet (`en5`): SSH/SCP, syslog collector :5514, OTel collector :4318 (Grafana :3000 and Prometheus :9090 are loopback only), apt proxy :3128 (only while updating the Pi) | In use |
 | 192.168.100.20 | Container `hello` eth0 (management vNIC): status page :8000, telemetry source | In use |
 | 192.168.100.50 | Raspberry Pi USB Ethernet adapter: management reflector (D-001) | Planned |
 | 192.168.100.51 | Raspberry Pi `eth0`, **first-boot setup address only**: removed in stage 2 of `pi-reflector-setup.sh` | Planned, temporary |
@@ -45,6 +45,6 @@ Conventions: `.1` is always the gateway, `.20` the container, `.50` the Pi refle
 | Port | Where | What |
 |---|---|---|
 | UDP 5514 | Laptop | Syslog collector (switch + container) |
-| TCP 4318 | Laptop | OTel collector, OTLP/HTTP |
+| TCP 4318 | Laptop | OTel collector, OTLP/HTTP ([observability/](../observability/README.md)) |
 | TCP 8000 | Container eth0 only | Status pages (`status.txt`, `loader.txt`) |
 | ICMP, TCP 8080, UDP 7, UDP 862, TCP 5201 | Pi (all addresses) | Reflector: echo, HTTP, UDP echo, TWAMP-light (optional), iperf3 |

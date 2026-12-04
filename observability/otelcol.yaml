@@ -1,0 +1,49 @@
+# OpenTelemetry Collector (contrib) for the lab, run natively on the laptop by
+# scripts/obs-stack.sh. Receives the switch container's probe metrics over
+# OTLP/HTTP on the management network and:
+#   - writes every batch to lab-logs/obs/otel/metrics.jsonl (complete record)
+#   - serves them for Prometheus to scrape on 127.0.0.1:9464 (laptop clock
+#     stamps each sample: the switch clock can be wrong after a power cut)
+# Env (set by obs-stack.sh): OTLP_LISTEN (192.168.100.10, or 127.0.0.1 to
+# test without the lab cable) and OBS_DIR.
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: ${env:OTLP_LISTEN}:4318   # switch posts to http://192.168.100.10:4318/v1/metrics
+processors:
+  memory_limiter:            # keep it small: refuse data rather than grow
+    check_interval: 1s
+    limit_mib: 100
+    spike_limit_mib: 20
+  batch: {}
+exporters:
+  file:
+    path: ${env:OBS_DIR}/otel/metrics.jsonl
+    rotation:
+      max_megabytes: 50
+      max_backups: 3
+  prometheus:
+    endpoint: 127.0.0.1:9464
+    metric_expiration: 3m    # a probe that stops reporting disappears (shows as a gap)
+    # Probe attributes (segment, probe.name ...) become labels; resource
+    # attributes (service.name, host.name) are in target_info.
+  debug:
+    verbosity: basic
+service:
+  telemetry:
+    logs:
+      level: info
+    metrics:
+      level: basic
+      readers:
+        - pull:
+            exporter:
+              prometheus:
+                host: 127.0.0.1
+                port: 8888   # collector's own metrics (points received/refused)
+  pipelines:
+    metrics:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [file, prometheus, debug]

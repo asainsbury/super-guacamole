@@ -1,0 +1,12 @@
+# Prometheus for the lab (run by scripts/obs-stack.sh, 127.0.0.1:9090 only).
+# Retention is capped by the flags in obs-stack.sh: 7 days or 500 MB.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+scrape_configs:
+  - job_name: probes          # the switch container's probe results, via the collector
+    static_configs:
+      - targets: ["127.0.0.1:9464"]
+  - job_name: otelcol         # the collector itself (is it up, points received)
+    static_configs:
+      - targets: ["127.0.0.1:8888"]
